@@ -1,0 +1,35 @@
+{
+  "master": {
+    "watch_only": true,
+    "all_stop": false
+  },
+  "towers": {
+    "QQQ": {
+      "auto_trading": true,
+      "stop_loss": true,
+      "daily_loss_limit": true,
+      "trend_filter": true,
+      "trailing_stops": true,
+      "chop_filter": true,
+      "profit_lock": true
+    },
+    "SPY": {
+      "auto_trading": true,
+      "stop_loss": true,
+      "daily_loss_limit": true,
+      "trend_filter": true,
+      "trailing_stops": true,
+      "chop_filter": true,
+      "profit_lock": true
+    },
+    "IWM": {
+      "auto_trading": true,
+      "stop_loss": true,
+      "daily_loss_limit": true,
+      "trend_filter": true,
+      "trailing_stops": true,
+      "chop_filter": true,
+      "profit_lock": true
+    }
+  }
+}

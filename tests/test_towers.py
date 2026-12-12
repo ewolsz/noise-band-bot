@@ -1,0 +1,560 @@
+"""Self-check for the Scalp City towers.
+
+These tests use made-up prices and a pretend broker. They prove the plumbing
+(the rule is applied as written, limits hold, the books add up). They say
+nothing about whether the rule makes money.
+"""
+import contextlib
+import io
+import json
+import math
+import random
+import sys
+import tempfile
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "towers"))
+import tower_bot as TB      # noqa: E402
+import tower_rules as R     # noqa: E402
+import set_toggle as ST     # noqa: E402
+
+ET = TB.ET
+RULE = TB.load_rule()
+S = RULE["settings"]
+
+
+def flat_bars(n, price=100.0, vol=100.0):
+    return [(price, price + 0.05, price - 0.05, price, vol) for _ in range(n)]
+
+
+def bar(o, c, vol=100.0, pad=0.02):
+    return (o, max(o, c) + pad, min(o, c) - pad, c, vol)
+
+
+class RuleTests(unittest.TestCase):
+    def test_opening_read_level_is_volume_weighted(self):
+        bars = [(100, 100, 100, 100, 1.0)] * 14 + [(110, 110, 110, 110, 14.0)]
+        r = R.opening_read(bars, 15)
+        self.assertAlmostEqual(r["level"], 105.0)
+        self.assertEqual((r["high"], r["low"], r["open"], r["close"]), (110, 100, 100, 110))
+
+    def test_direction_needs_level_and_open_then_follows_5_minute_closes(self):
+        up = [bar(100 + i * 0.1, 100 + (i + 1) * 0.1) for i in range(15)]
+        r = R.opening_read(up, 15)
+        self.assertEqual(R.direction(up, r, 14), 1)
+        self.assertEqual(R.direction(up, r, 10), 0)
+        mixed = up[:14] + [bar(101.4, 100.0)]            # back to the open: below level, not below open
+        self.assertEqual(R.direction(mixed, R.opening_read(mixed, 15), 14), 0)
+        down_later = up + [bar(101.5, 99.0)] * 5          # the 9:50 bar closes under the level
+        self.assertEqual(R.direction(down_later, r, 18), 1)
+        self.assertEqual(R.direction(down_later, r, 19), -1)
+
+    def test_pullback_trigger_needs_two_bars_against_then_a_close_beyond(self):
+        bars = [bar(100 + i * 0.1, 100 + (i + 1) * 0.1) for i in range(16)]      # up to 101.6
+        r = R.opening_read(bars, 15)
+        bars += [bar(101.6, 101.5), bar(101.5, 101.4)]                           # two against
+        self.assertIsNone(R.triggers(bars, r, 17, 1, S))                         # no thrust yet
+        bars.append(bar(101.4, 101.7))                                           # closes past prior high
+        t = R.triggers(bars, r, 18, 1, S)
+        self.assertEqual(t, {"pullback": True, "run": 2})
+        one = bars[:17] + [bar(101.5, 101.9)]                                    # only one bar against
+        self.assertEqual(R.triggers(one, r, 17, 1, S)["pullback"], False)
+        self.assertIsNone(R.triggers(bars, r, 18, 0, S))                         # no direction, no trigger
+        self.assertIsNone(R.triggers(bars, r, 18, -1, S))                        # wrong side of the level
+
+    def test_no_trigger_before_9_45(self):
+        bars = [bar(100 + i * 0.1, 100 + (i + 1) * 0.1) for i in range(15)]
+        self.assertIsNone(R.triggers(bars, R.opening_read(bars, 15), 14, 1, S))
+
+    def test_score_stays_in_range_and_bands(self):
+        bars = [bar(100 + i * 0.1, 100 + (i + 1) * 0.1) for i in range(30)]
+        r = R.opening_read(bars, 15)
+        sc, parts = R.score(bars, r, 29, 1, 0, r["range"], 2, S)
+        self.assertTrue(0 <= sc <= 100)
+        self.assertEqual(sum(S["score_points"][k] for k in (
+            "base", "opening_range_at_least_average", "opening_move_with_direction", "trend_1m_agrees",
+            "trend_5m_agrees", "pullback_held_the_level", "pullback_on_lighter_volume",
+            "both_other_towers_agree", "no_level_crosses_30m")), 100)
+        self.assertIsNone(R.score_band(44, S))
+        self.assertEqual(R.score_band(45, S)["size"], 0.5)
+        self.assertEqual(R.score_band(74, S)["size"], 0.75)
+        self.assertEqual(R.score_band(100, S)["gap"], 1.2)
+
+    def test_size(self):
+        # gap 0.40, spread 0.02 -> expected loss (0.5*0.40 + 0.02)*100 = $22 a contract
+        self.assertEqual(R.size(100, 1.0, 0.40, 2.00, 2.02, 10000, S), 4)
+        self.assertEqual(R.size(100, 0.5, 0.40, 2.00, 2.02, 10000, S), 2)
+        self.assertEqual(R.size(30, 0.5, 0.40, 2.00, 2.02, 10000, S), 1)      # half budget too small, one fits
+        self.assertEqual(R.size(20, 1.0, 0.40, 2.00, 2.02, 10000, S), 0)      # one contract is over budget
+        self.assertEqual(R.size(5000, 1.0, 0.40, 2.00, 2.02, 10000, S), 12)   # premium cap: 25% of book
+        self.assertEqual(R.size(5000, 1.0, 0.02, 0.50, 0.51, 10000, S), 20)   # contract cap
+
+    def pos(self, **kw):
+        p = {"d": 1, "entry_u": 500.0, "best_u": 500.0, "entry_px": 2.0, "qty": 4, "gap": 0.30,
+             "max_loss": 100.0, "peak_bid": 2.0, "half_sold": False}
+        p.update(kw)
+        return p
+
+    def test_exits(self):
+        on = {k: True for k in R.TOGGLES}
+        self.assertEqual(R.exit_check(self.pos(), 500.1, 2.01, 10, on, S), (None, ""))
+        self.assertEqual(R.exit_check(self.pos(), 500.1, 2.01, 300, on, S)[1], "5-minute limit")
+        self.assertEqual(R.exit_check(self.pos(), 499.70, 1.90, 10, on, S)[1], "stop")
+        self.assertEqual(R.exit_check(self.pos(d=-1), 500.30, 1.90, 10, on, S)[1], "stop")
+        p = self.pos()
+        self.assertEqual(R.exit_check(p, 500.50, 2.20, 10, on, S), (None, ""))       # best price moves up
+        self.assertEqual(R.exit_check(p, 500.20, 2.10, 20, on, S)[1], "trailing stop")
+        self.assertEqual(R.exit_check(self.pos(), 500.0, 1.75, 10, on, S)[1], "max loss")
+        p = self.pos()
+        R.exit_check(p, 500.2, 2.45, 10, on, S)                                       # was up 22%
+        self.assertEqual(R.exit_check(p, 500.2, 2.00, 20, on, S)[1], "break-even")
+        p = self.pos()
+        self.assertEqual(R.exit_check(p, 500.2, 2.90, 10, on, S), ("half", "lock half"))
+        p["half_sold"] = True
+        self.assertEqual(R.exit_check(p, 500.2, 2.90, 15, on, S), (None, ""))
+        self.assertEqual(R.exit_check(p, 500.2, 2.45, 20, on, S)[1], "profit lock")   # gave back half of +0.90
+
+    def test_exits_respect_the_switches(self):
+        off = {k: True for k in R.TOGGLES}
+        off["stop_loss"] = False
+        self.assertEqual(R.exit_check(self.pos(), 499.0, 1.0, 10, off, S), (None, ""))
+        off = {k: True for k in R.TOGGLES}
+        off["trailing_stops"] = False
+        p = self.pos()
+        R.exit_check(p, 500.50, 2.20, 10, off, S)
+        self.assertEqual(R.exit_check(p, 500.20, 2.10, 20, off, S), (None, ""))       # fixed stop is 499.70
+        off = {k: True for k in R.TOGGLES}
+        off["profit_lock"] = False
+        p = self.pos()
+        self.assertEqual(R.exit_check(p, 500.2, 2.90, 10, off, S), (None, ""))
+
+    def test_missing_prices_still_time_out(self):
+        on = {k: True for k in R.TOGGLES}
+        self.assertEqual(R.exit_check(self.pos(), None, 0, 10, on, S), (None, ""))
+        self.assertEqual(R.exit_check(self.pos(), None, 0, 301, on, S)[0], "all")
+
+    def test_chop(self):
+        bars = flat_bars(15)
+        r = R.opening_read(bars, 15)
+        zig = bars + [bar(100, 100.2), bar(100.2, 99.8), bar(99.8, 100.2), bar(100.2, 99.8)]
+        self.assertTrue(R.is_chop(zig, r, 18, None, S))
+        self.assertTrue(R.is_chop(bars + [bar(100, 100.3)], r, 15, r["range"] * 3, S))   # narrow open
+        self.assertFalse(R.is_chop(bars + [bar(100, 100.3)], r, 15, r["range"], S))
+
+    def test_tags_and_switch_script(self):
+        t = TB.make_tag("2026-12-14", "qqq-trend", 7, "B")
+        self.assertEqual(TB.parse_tag(t), {"day": "2026-12-14", "bot": "qqqtrend", "seq": 7, "side": "B"})
+        self.assertIsNone(TB.parse_tag("nb-20261123-P-u63203-d412"))
+        d = json.loads((ROOT / "towers" / "config" / "toggles.json").read_text())
+        ST.set_toggle(d, "QQQ", "trend_filter", "off")
+        self.assertFalse(d["towers"]["QQQ"]["trend_filter"])
+        self.assertTrue(d["towers"]["SPY"]["trend_filter"])
+        ST.set_toggle(d, "ALL", "chop_filter", "off")
+        self.assertFalse(any(t["chop_filter"] for t in d["towers"].values()))
+        ST.set_toggle(d, "ALL", "all_stop", "on")
+        self.assertTrue(d["master"]["all_stop"])
+
+    def test_rule_file_matches_evans_numbers(self):
+        by = {b["id"]: b for b in RULE["bots"]}
+        self.assertEqual([by[k]["risk_pct"] for k in ("qqq", "qqq-og", "qqq-trend", "spy", "iwm")],
+                         [0.01, 0.02, 0.05, 0.02, 0.02])
+        self.assertTrue(all(b["book"] == 10000 for b in RULE["bots"]))
+        self.assertEqual((S["daily_loss_pct"], S["max_hold_seconds"], S["skip_below_score"]), (0.05, 300, 45))
+        self.assertTrue(RULE["paper"])
+        self.assertEqual(TB.TRADING_URL, "https://paper-api.alpaca.markets")
+
+
+# ---------------------------------------------------------------------------
+# a pretend clock and broker
+# ---------------------------------------------------------------------------
+
+class Clock:
+    def __init__(self, t):
+        self.t = t
+
+    def now(self):
+        return self.t
+
+    def sleep(self, s):
+        self.t += timedelta(seconds=s)
+
+
+class FakeBroker:
+    STEP = 5                                              # seconds between price points
+
+    def __init__(self, clock, seed=1, drift=None):
+        self.clock, self.orders_, self.n = clock, [], 0
+        self.paths: dict = {}
+        self.seed, self.drift = seed, drift or {"QQQ": 0.006, "SPY": 0.0048, "IWM": -0.0036}
+        self.start = {"QQQ": 520.0, "SPY": 600.0, "IWM": 230.0}
+        self.fail_quotes = False
+
+    # prices -----------------------------------------------------------------
+    def path(self, sym, day):
+        key = (sym, day)
+        if key not in self.paths:
+            rng = random.Random(f"{self.seed}-{sym}-{day}")
+            p, out = self.start[sym], []
+            for k in range(390 * 60 // self.STEP + 1):
+                wave = math.sin(k / 20.0) * 0.03                   # pullbacks
+                p += self.drift[sym] + wave + rng.gauss(0, 0.05) * (p / 500)
+                out.append(round(p, 2))
+            self.paths[key] = out
+        return self.paths[key]
+
+    def price(self, sym, t=None):
+        t = t or self.clock.now()
+        day = t.strftime("%Y-%m-%d")
+        secs = (t - TB.at(day, "09:30")).total_seconds()
+        path = self.path(sym, day)
+        return path[min(max(int(secs // self.STEP), 0), len(path) - 1)]
+
+    # trading ----------------------------------------------------------------
+    def calendar(self, start, end):
+        d, out = datetime.fromisoformat(start), []
+        while d <= datetime.fromisoformat(end):
+            if d.weekday() < 5:
+                out.append({"date": d.strftime("%Y-%m-%d"), "open": "09:30", "close": "16:00"})
+            d += timedelta(days=1)
+        return out
+
+    def account(self):
+        return {"equity": "196000", "options_trading_level": 3, "options_buying_power": "196000"}
+
+    def orders(self, after_iso):
+        return list(self.orders_)
+
+    def order(self, oid):
+        return next(o for o in self.orders_ if o["id"] == oid)
+
+    def cancel(self, oid):
+        pass
+
+    def positions(self):
+        net: dict = {}
+        for o in self.orders_:
+            q = int(o["filled_qty"]) * (1 if o["side"] == "buy" else -1)
+            net[o["symbol"]] = net.get(o["symbol"], 0) + q
+        return [{"symbol": s, "qty": str(q), "asset_class": "us_option"} for s, q in net.items() if q]
+
+    def contracts(self, underlying, expiry, kind, lo, hi):
+        ymd = expiry.replace("-", "")[2:]
+        return [{"symbol": f"{underlying}{ymd}{'C' if kind == 'call' else 'P'}{k * 1000:08d}",
+                 "strike_price": str(k), "tradable": True}
+                for k in range(int(math.ceil(lo)), int(hi) + 1)]
+
+    def quote(self, sym):
+        und, kind, strike = sym[:3], sym[9], int(sym[10:]) / 1000.0
+        now = self.clock.now()
+        u = self.price(und)
+        left = max((TB.at(now.strftime("%Y-%m-%d"), "16:00") - now).total_seconds() / 60.0, 1.0)
+        tv = 0.003 * u * math.sqrt(left / 390.0) * math.exp(-abs(u - strike) / (0.004 * u))
+        mid = max(0.0, (u - strike) * (1 if kind == "C" else -1)) + tv
+        return round(max(0.01, mid - 0.01), 2), round(mid + 0.01, 2)
+
+    def option_quotes(self, symbols):
+        if self.fail_quotes:
+            raise RuntimeError("quotes down")
+        return {s: self.quote(s) for s in symbols}
+
+    def latest_trades(self, symbols):
+        return {s: self.price(s) for s in symbols}
+
+    def submit(self, symbol, qty, side, cid=None):
+        bid, ask = self.quote(symbol)
+        self.n += 1
+        now = self.clock.now().astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+        o = {"id": f"o{self.n}", "client_order_id": cid or f"x{self.n}", "symbol": symbol,
+             "side": side, "status": "filled", "filled_qty": str(qty), "asset_class": "us_option",
+             "filled_avg_price": str(ask if side == "buy" else bid), "filled_at": now, "submitted_at": now}
+        self.orders_.append(o)
+        return o
+
+    # data -------------------------------------------------------------------
+    def bars_multi(self, symbols, start, end, feed, timeframe="1Min"):
+        out = {}
+        if timeframe == "15Min":
+            for s in symbols:
+                out[s] = []
+                d = start
+                while d < end:
+                    if d.weekday() < 5:
+                        t = TB.at(d.strftime("%Y-%m-%d"), "09:30").astimezone(timezone.utc)
+                        px = self.start[s]
+                        out[s].append({"t": t.strftime("%Y-%m-%dT%H:%M:%SZ"), "o": px, "h": px * 1.002,
+                                       "l": px * 0.999, "c": px, "v": 1000})
+                    d += timedelta(days=1)
+            return out
+        now = self.clock.now()
+        day = now.strftime("%Y-%m-%d")
+        open_t = TB.at(day, "09:30")
+        per = 60 // self.STEP
+        for s in symbols:
+            path, out[s] = self.path(s, day), []
+            i = max(0, int((start - open_t).total_seconds() // 60))
+            while open_t + timedelta(minutes=i + 1) <= min(now, end) and i < 390:
+                seg = path[i * per: (i + 1) * per + 1]
+                t = (open_t + timedelta(minutes=i)).astimezone(timezone.utc)
+                out[s].append({"t": t.strftime("%Y-%m-%dT%H:%M:%SZ"), "o": seg[0], "h": max(seg),
+                               "l": min(seg), "c": seg[-1], "v": 100 + (i * 37) % 60})
+                i += 1
+        return out
+
+
+class Harness:
+    def __init__(self, start, watch_only=False, seed=1, drift=None):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+        self.vault = self.dir / "vault"
+        self.toggles = self.dir / "toggles.json"
+        tg = json.loads((ROOT / "towers" / "config" / "toggles.json").read_text())
+        tg["master"]["watch_only"] = watch_only
+        tg["master"]["all_stop"] = False
+        for t in tg["towers"].values():
+            for k in R.TOGGLES:
+                t[k] = True
+        self.toggles.write_text(json.dumps(tg))
+        self.clock = Clock(start)
+        self.api = FakeBroker(self.clock, seed, drift)
+        self.notes = []
+        self.entry_checks = []                             # bar indexes at which entries were looked for
+
+    def set(self, tower, switch, state):
+        d = json.loads(self.toggles.read_text())
+        ST.set_toggle(d, tower, switch, state)
+        self.toggles.write_text(json.dumps(d))
+
+    def engine(self):
+        seen = self.entry_checks
+
+        class Recording(TB.Engine):
+            def entries(self, today, i):
+                seen.append(i)
+                return super().entries(today, i)
+        return Recording(self.api, RULE, vault=self.vault, toggles_file=self.toggles,
+                         now_fn=self.clock.now, sleep_fn=self.clock.sleep,
+                         notify_fn=lambda t, b="": self.notes.append((t, b)))
+
+    def job(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            return self.engine().run()
+
+    def wrapped(self, day):
+        p = self.vault / "days.json"
+        return p.exists() and any(d["key"] == day for d in json.loads(p.read_text()))
+
+    def jobs(self, day=None, limit=8):
+        """Run job after job, as the workflow does, until the day is wrapped up."""
+        day = day or self.clock.now().strftime("%Y-%m-%d")
+        out = []
+        for _ in range(limit):
+            out.append(self.job())
+            if out[-1] == "none" or self.wrapped(day):
+                break
+            self.clock.sleep(40)                           # a new job takes a little while to start
+        return out
+
+    def trades(self):
+        return TB.read_csv(self.vault / "trades.csv")
+
+    def signals(self):
+        return TB.read_csv(self.vault / "signals.csv")
+
+    def close(self):
+        self.tmp.cleanup()
+
+
+MON = "2026-12-14"
+
+
+class SessionTests(unittest.TestCase):
+    def test_full_paper_day(self):
+        h = Harness(TB.at(MON, "09:20"))
+        self.addCleanup(h.close)
+        results = h.jobs()
+        rows = h.trades()
+        self.assertGreater(len(rows), 40, "the pretend day should produce trades")
+        # the pretend day reaches every kind of entry and exit
+        self.assertEqual({r["entry_type"] for r in rows}, {"pullback", "continuation"})
+        self.assertGreaterEqual({r["exit_reason"] for r in rows},
+                                {"5-minute limit", "trailing stop", "profit lock", "break-even", "max loss"})
+        sells = sum(o["side"] == "sell" for o in h.api.orders_)
+        self.assertGreater(sells, len(rows), "some trades sold half first (profit lock)")
+        self.assertEqual(h.api.positions(), [], "nothing may be left open")
+        # 9:20 start, mid-day handover, wrap-up; then the chain goes on waiting for Tuesday
+        self.assertEqual(results, ["again", "again"])
+        days = json.loads((h.vault / "days.json").read_text())
+        self.assertEqual([d["key"] for d in days], [MON])
+        self.assertEqual(days[0]["events"], len(rows))
+        self.assertTrue(any(r["exit_time"] < "12:30:00" for r in rows) and
+                        any(r["entry_time"] > "12:31:00" for r in rows), "trades on both sides of the handover")
+        # every trade obeys the rule's limits
+        last_entry = TB.at(MON, S["last_entry"]).strftime("%H:%M:%S")
+        slack = S["tick_seconds"] + 2
+        for r in rows:
+            self.assertLessEqual(int(r["hold_sec"]), S["max_hold_seconds"] + slack, r)
+            self.assertGreaterEqual(r["entry_time"], "09:46:00", r)
+            self.assertLessEqual(r["entry_time"], f"{last_entry[:5]}:59", r)
+            self.assertLessEqual(r["exit_time"], "15:26:00", r)
+            self.assertGreaterEqual(int(r["score"]), S["skip_below_score"], r)
+            self.assertIn(r["entry_type"], ("pullback", "continuation"))
+            self.assertLessEqual(float(r["pnl_usd_spread_charged"]), float(r["pnl_usd"]) + 1e-9)
+            # a loss may pass its budget only by what prices can move between two 5-second looks
+            self.assertGreaterEqual(float(r["pnl_usd"]), -1.6 * float(r["max_loss"]) - 25, r)
+        # entries are looked for from the 9:46 bar to the 3:10 PM bar, and never outside
+        self.assertEqual((min(h.entry_checks), max(h.entry_checks)), (15, 339))   # 339 = the bar ending 3:10 PM
+        # size: within the loss budget at the stop, the premium cap and the contract cap
+        for r in rows:
+            qty, ask, bid = int(r["qty"]), float(r["entry_ask"]), float(r["entry_bid"])
+            each = (S["assumed_delta"] * float(r["stop_gap"]) + (ask - bid)) * 100
+            self.assertLessEqual(qty, S["max_contracts"], r)
+            self.assertLessEqual(qty * ask * 100, S["max_premium_pct_of_book"] * 10000 + 1e-6, r)
+            self.assertTrue(qty == 1 or qty * each <= float(r["max_loss"]) + 0.5, r)
+        # the books add up to the broker's cash, bot by bot
+        cash = {}
+        for o in h.api.orders_:
+            tag = TB.parse_tag(o["client_order_id"])
+            flow = float(o["filled_avg_price"]) * int(o["filled_qty"]) * 100
+            cash[tag["bot"]] = cash.get(tag["bot"], 0.0) + (flow if o["side"] == "sell" else -flow)
+        books = json.loads((h.vault / "books.json").read_text())
+        for b in RULE["bots"]:
+            logged = sum(float(r["pnl_usd"]) for r in rows if r["bot"] == b["id"])
+            self.assertAlmostEqual(logged, cash.get(TB.tag_key(b["id"]), 0.0), places=2)
+            self.assertAlmostEqual(books[b["id"]], 10000 + logged, places=2)
+            # the daily loss limit: never past 5% by more than one trade's budget
+            self.assertGreaterEqual(logged, -(0.05 + b["risk_pct"]) * 10000 - 50, b["id"])
+        # one open trade per bot at a time
+        for b in RULE["bots"]:
+            mine = sorted((r["entry_time"], r["exit_time"]) for r in rows if r["bot"] == b["id"])
+            for (_, out), (nxt, _) in zip(mine, mine[1:]):
+                self.assertLessEqual(out, nxt)
+        # one summary note, and the feed file for the page
+        self.assertEqual(len([n for n in h.notes if n[0].startswith("Towers " + MON)]), 1)
+        feed = json.loads((h.vault / "feed" / f"{MON}.json").read_text())
+        # bars up to the last minute that had settled when everything was sold at 3:25 PM
+        self.assertEqual(len(feed["towers"]["QQQ"]["series"]), R.minute_index(S["flat_at"]))
+        self.assertEqual({u["id"] for u in feed["units"]}, {b["id"] for b in RULE["bots"]})
+
+    def test_watch_only_day_places_no_orders(self):
+        h = Harness(TB.at(MON, "09:20"), watch_only=True)
+        self.addCleanup(h.close)
+        h.jobs()
+        self.assertEqual(h.api.orders_, [])
+        sig = h.signals()
+        self.assertTrue(any(s["action"] == "watch" for s in sig))
+        self.assertFalse(any(s["action"] == "buy" for s in sig))
+        self.assertTrue(any("watch-only" in n[0] for n in h.notes))
+
+    def test_switches(self):
+        h = Harness(TB.at(MON, "09:20"))
+        self.addCleanup(h.close)
+        h.set("QQQ", "auto_trading", "off")
+        h.jobs()
+        rows = h.trades()
+        self.assertFalse(any(r["tower"] == "QQQ" for r in rows))
+        self.assertTrue(any(r["tower"] in ("SPY", "IWM") for r in rows))
+        self.assertTrue(any(s["reason"] == "auto trading off" for s in h.signals()))
+
+    def test_trend_and_chop_filters_block_entries(self):
+        h = Harness(TB.at(MON, "09:20"), drift={"QQQ": 0.0, "SPY": 0.0, "IWM": 0.0})
+        self.addCleanup(h.close)
+        h.jobs()
+        reasons = {s["reason"] for s in h.signals()}
+        self.assertTrue(reasons & {"chop filter", "trend filter"}, reasons)
+
+    def test_all_stop_sells_and_ends_the_day(self):
+        h = Harness(TB.at(MON, "09:20"))
+        self.addCleanup(h.close)
+        eng = h.engine()
+        real_refresh = eng.refresh_toggles
+
+        def refresh(force=False):
+            if h.clock.now() >= TB.at(MON, "10:30"):
+                h.set("ALL", "all_stop", "on")
+            real_refresh(force)
+        eng.refresh_toggles = refresh
+        with contextlib.redirect_stdout(io.StringIO()):
+            eng.run()
+        self.assertEqual(h.api.positions(), [])
+        self.assertTrue(all(r["exit_time"] < "10:32:00" for r in h.trades()))
+        self.assertTrue(json.loads((h.vault / "days.json").read_text())[0]["note"].startswith("Stopped"))
+
+    def test_restart_picks_up_an_open_trade_and_sells_it(self):
+        h = Harness(TB.at(MON, "10:00"))
+        self.addCleanup(h.close)
+        con = h.api.contracts("QQQ", MON, "call", 520, 521)[0]["symbol"]
+        h.api.submit(con, 3, "buy", TB.make_tag(MON, "qqq-og", 4, "B"))
+        h.clock.sleep(400)                                   # the old job died; six minutes pass
+        eng = h.engine()
+        with contextlib.redirect_stdout(io.StringIO()):
+            eng.load_state(MON)
+            bot = next(b for b in eng.bots if b.id == "qqq-og")
+            self.assertEqual((bot.pos["qty"], bot.seq), (3, 5))
+            self.assertAlmostEqual(bot.day_pnl, 0.0)
+            eng.exits(MON)
+        self.assertIsNone(bot.pos)
+        self.assertEqual(h.api.positions(), [])
+        self.assertEqual(h.trades()[0]["exit_reason"], "5-minute limit")
+
+    def test_daily_loss_limit_stops_a_bot(self):
+        h = Harness(TB.at(MON, "09:20"))
+        self.addCleanup(h.close)
+        con = h.api.contracts("QQQ", MON, "call", 520, 521)[0]["symbol"]
+        h.api.submit(con, 300, "buy", TB.make_tag(MON, "qqq", 1, "B"))     # a made-up $600 loss
+        h.api.submit(con, 300, "sell", TB.make_tag(MON, "qqq", 2, "S"))
+        h.jobs()
+        self.assertFalse(any(r["bot"] == "qqq" for r in h.trades()), "QQQ (low) is past its 5% limit")
+        self.assertTrue(any(r["bot"] == "qqq-og" for r in h.trades()))
+        self.assertTrue(any(s["bot"] == "qqq" and s["reason"] == "daily loss limit" for s in h.signals()))
+
+    def test_quotes_failing_does_not_stop_the_time_exit(self):
+        h = Harness(TB.at(MON, "10:00"))
+        self.addCleanup(h.close)
+        con = h.api.contracts("SPY", MON, "put", 600, 601)[0]["symbol"]
+        h.api.submit(con, 2, "buy", TB.make_tag(MON, "spy", 1, "B"))
+        h.clock.sleep(301)
+        eng = h.engine()
+        with contextlib.redirect_stdout(io.StringIO()):
+            eng.load_state(MON)
+            h.api.fail_quotes = True
+            eng.exits(MON)
+        self.assertEqual(h.api.positions(), [])
+
+    def test_waiting(self):
+        sat = Harness(TB.at("2026-12-12", "14:00"))                       # Saturday: Monday is too far off
+        self.addCleanup(sat.close)
+        self.assertEqual(sat.job(), "none")
+        sun = Harness(TB.at("2026-12-13", "20:00"))                       # Sunday night: wait in 5h20m naps
+        self.addCleanup(sun.close)
+        self.assertEqual(sun.job(), "again")
+        self.assertEqual(sun.clock.now(), TB.at("2026-12-14", "01:20"))
+        self.assertEqual(sun.job(), "again")
+        self.assertEqual(sun.job(), "again")                              # reaches 9:25 and hands to a fresh job
+        self.assertEqual(sun.clock.now(), TB.at("2026-12-14", "09:25"))
+        self.assertEqual(sun.api.orders_, [])
+
+    def test_late_first_start_is_reported(self):
+        h = Harness(TB.at(MON, "17:00"))
+        self.addCleanup(h.close)
+        h.job()
+        self.assertTrue(any("NO SESSION RAN TODAY" in n[1] for n in h.notes))
+        self.assertEqual(h.api.orders_, [])
+
+    def test_a_crash_restarts_three_times_then_stops(self):
+        h = Harness(TB.at(MON, "10:00"))
+        self.addCleanup(h.close)
+        self.assertEqual([TB.count_crash(h.vault, MON) for _ in range(4)], [1, 2, 3, 4])
+        self.assertEqual(TB.count_crash(h.vault, "2026-12-15"), 1)        # a new day starts the count again
+
+    def test_friday_wrap_up_stops_the_chain(self):
+        h = Harness(TB.at("2026-12-18", "15:20"))
+        self.addCleanup(h.close)
+        self.assertEqual(h.job(), "none")                                  # Monday is more than 18 hours away
+        self.assertTrue(json.loads((h.vault / "days.json").read_text()))
+
+
+if __name__ == "__main__":
+    unittest.main()

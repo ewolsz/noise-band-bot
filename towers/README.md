@@ -1,0 +1,62 @@
+# Scalp City towers
+
+Momentum trading of same-day options on QQQ, SPY and IWM, on an Alpaca **paper** account, run from GitHub Actions. Approved by Evan on 12 December 2026.
+
+| Tower | Bot | Risk | Max loss per trade | Stop distance (x the average 1-minute range) | Book |
+|---|---|---|---|---|---|
+| QQQ | QQQ | Low | 1% | 1.0 | $10,000 |
+| QQQ | QQQ OG | Moderate | 2% | 1.5 | $10,000 |
+| QQQ | QQQ Trend | High | 5% | 2.5 | $10,000 |
+| SPY | SPY | Moderate | 2% | 1.5 | $10,000 |
+| IWM | IWM | Moderate | 2% | 1.5 | $10,000 |
+
+## The rule (towers_v1)
+
+The full rule, its settings and its pass mark are in `towers/rules/towers_v1.json`, written before the first trade. In short:
+
+1. 9:30 to 9:45 New York time: the opening range and the day's level (the volume-weighted average price of those 15 minutes).
+2. Direction: above the level buys calls, below buys puts. It is re-read on every 5-minute close.
+3. Entry: after 9:45, a pullback of at least two 1-minute bars, then a 1-minute close back beyond the prior bar. After a winning trade a bot may re-enter on the next such close without a new pullback.
+4. A 0 to 100 score sets size and stop distance; below 45 is skipped.
+5. Exits: stop, trailing stop, profit lock, and never longer than 5 minutes.
+6. Each bot stops for the day at a 5% loss. No new entries after 3:10 PM; everything sold by 3:25 PM.
+
+## Files
+
+| File | What it is |
+|---|---|
+| `towers/rules/towers_v1.json` | The rule, settings and pass mark. Changing a setting means a new version file and a new trade count. |
+| `towers/config/toggles.json` | The switches: seven per tower, plus `watch_only` and `all_stop`. |
+| `towers/tower_rules.py` | The rule as code (no broker needed). |
+| `towers/tower_bot.py` | The engine: Alpaca paper orders, the session loop, the Vault. |
+| `towers/set_toggle.py` | Flips one switch. |
+| `towers/vault/` | The Vault: `trades.csv` (every closed trade), `signals.csv` (every signal, taken or skipped, with the reason), `days.json` (one record per day), `books.json` (each bot's balance), `feed/` (each day's bars, level and markers for the Scalp City page). |
+| `tests/test_towers.py` | Self-check, run before every session. Made-up prices and a pretend broker: it proves the plumbing, not the rule. |
+| `.github/workflows/towers-session.yml` | The chain of jobs that waits for, trades and wraps up each session. |
+| `.github/workflows/towers-switches.yml` | A form to flip a switch from the GitHub app. |
+
+## Switches
+
+Per tower: `auto_trading`, `stop_loss`, `daily_loss_limit`, `trend_filter`, `trailing_stops`, `chop_filter`, `profit_lock`.
+
+Master: `watch_only` (signals are logged, no orders) and `all_stop` (sell everything and end the day).
+
+To flip one: Actions > Towers switches > Run workflow. A running session reads the change within about a minute.
+
+## Starting and stopping
+
+- Start by hand: Actions > Towers session > Run workflow (leave "session" selected).
+- It keeps itself going on weekdays. From Friday's close until Sunday afternoon nothing runs; GitHub's timer restarts it.
+- Emergency stop: flip `all_stop` on. Flip it off again before the next session.
+- Secrets used: `ALPACA_KEY`, `ALPACA_SECRET` (the paper account this repository already uses), `NTFY_TOPIC` (one summary after the close, plus error notes).
+
+## Limits
+
+- The rule has never been backtested. This is a forward paper test, judged at 300 trades per bot; below 100 trades the numbers are mostly noise.
+- Paper fills are better than real fills, most of all on same-day options sold within minutes. Every result is also reported with half the quoted spread charged on each side.
+- Free Alpaca data: real-time stock bars from one exchange only; option quotes are indicative.
+- Prices are checked every 5 seconds. A fast move can pass a stop before it is seen.
+- Alpaca rejects new same-day-expiry orders from 3:15 PM (3:30 PM for broad ETFs) and may start closing expiring positions at 3:30 PM, which is why the towers finish at 3:25 PM.
+- Early-close days are skipped.
+
+Paper only. Not financial advice.

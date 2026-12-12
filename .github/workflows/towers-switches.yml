@@ -1,0 +1,59 @@
+name: Towers switches
+
+# Flip one switch from the GitHub app or site: Actions > Towers switches > Run workflow.
+# The running session reads the change within about a minute.
+# watch_only and all_stop are master switches; the tower choice is ignored for them.
+on:
+  workflow_dispatch:
+    inputs:
+      tower:
+        description: "Which tower"
+        type: choice
+        default: ALL
+        options: [ALL, QQQ, SPY, IWM]
+      switch:
+        description: "Which switch"
+        type: choice
+        options:
+          - auto_trading
+          - stop_loss
+          - daily_loss_limit
+          - trend_filter
+          - trailing_stops
+          - chop_filter
+          - profit_lock
+          - watch_only
+          - all_stop
+      state:
+        description: "On or off"
+        type: choice
+        options: ["on", "off"]
+
+concurrency:
+  group: towers-switches
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  flip:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Flip the switch
+        env:
+          TOWER: ${{ inputs.tower }}
+          SWITCH: ${{ inputs.switch }}
+          STATE: ${{ inputs.state }}
+        run: |
+          python3 towers/set_toggle.py "$TOWER" "$SWITCH" "$STATE" | tee -a "$GITHUB_STEP_SUMMARY"
+          git config user.name "towers-bot"
+          git config user.email "towers-bot@users.noreply.github.com"
+          git add towers/config/toggles.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Switch: $TOWER $SWITCH $STATE"
+            git pull --rebase origin "${GITHUB_REF_NAME}"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi

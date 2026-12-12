@@ -1,3 +1,11 @@
+# Scalp City towers and the retired noise band bot
+
+**Active: the Scalp City towers.** See `towers/README.md`.
+
+**Retired 12 December 2026: the noise band bot** (its three workflows are disabled; code kept below for reference).
+
+---
+
 # Noise band bot
 
 One QQQ option trade a day at most, on an Alpaca **paper** account, run from GitHub Actions.

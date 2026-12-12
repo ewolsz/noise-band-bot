@@ -1,0 +1,80 @@
+name: Towers session
+
+# One chain of jobs runs the Scalp City towers (paper only).
+#
+# GitHub's own timer starts scheduled runs hours late, so the timer is only used
+# to get a chain going. Once a job is running it waits for the next session
+# itself (naps of up to 5 hours 20 minutes), trades it, wraps up the day, and
+# starts the next job in the chain. A job never runs longer than GitHub's
+# 6-hour limit: there is a planned handover at 12:30 PM New York time.
+#
+# On Friday afternoon the chain stops (Monday is more than 18 hours away). Any
+# timer start from Sunday 3:25 PM onward gets it going again.
+#
+# To start it by hand: Actions > Towers session > Run workflow.
+on:
+  schedule:
+    - cron: "17 */2 * * *"
+  workflow_dispatch:
+    inputs:
+      do:
+        description: "session = wait for and trade the session. status = account and switches. look = one look now, no orders. flatten = sell every tower option now. report = results so far."
+        type: choice
+        default: session
+        options:
+          - session
+          - status
+          - look
+          - flatten
+          - report
+
+# One session job at a time. The other commands (status, look, flatten, report)
+# do not wait behind a running session.
+concurrency:
+  group: towers-${{ github.event_name == 'schedule' && 'session' || inputs.do || 'session' }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  towers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - name: Self-check
+        run: python3 -m unittest discover -s tests -p "test_towers.py"
+      - name: Towers
+        id: bot
+        env:
+          ALPACA_KEY: ${{ secrets.ALPACA_KEY }}
+          ALPACA_SECRET: ${{ secrets.ALPACA_SECRET }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          GITHUB_TOKEN: ${{ github.token }}
+          DO: ${{ github.event_name == 'schedule' && 'session' || inputs.do || 'session' }}
+        run: |
+          case "$DO" in
+            status)  python3 towers/tower_bot.py status ;;
+            look)    python3 towers/tower_bot.py look ;;
+            flatten) python3 towers/tower_bot.py flatten ;;
+            report)  python3 towers/tower_bot.py report ;;
+            *)       python3 towers/tower_bot.py session ;;
+          esac
+      - name: Save the Vault
+        if: always()
+        run: |
+          git config user.name "towers-bot"
+          git config user.email "towers-bot@users.noreply.github.com"
+          git add towers/vault
+          if ! git diff --cached --quiet; then
+            git commit -m "Vault: $(TZ=America/New_York date '+%Y-%m-%d %H:%M') New York"
+            git pull --rebase origin "${GITHUB_REF_NAME}"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
+      - name: Start the next job in the chain
+        if: always() && steps.bot.outputs.next == 'again'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run towers-session.yml --ref "${GITHUB_REF_NAME}"
