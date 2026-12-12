@@ -18,7 +18,7 @@ on:
   workflow_dispatch:
     inputs:
       do:
-        description: "session = wait for and trade the session. status = account and switches. look = one look now, no orders. flatten = sell every tower option now. report = results so far."
+        description: "session = wait for and trade the session. status = account and switches. look = one look now, no orders. flatten = sell every tower option now. report = results so far. chain-test = check that a job can start the next job."
         type: choice
         default: session
         options:
@@ -27,6 +27,7 @@ on:
           - look
           - flatten
           - report
+          - chain-test
 
 # One session job at a time. The other commands (status, look, flatten, report)
 # do not wait behind a running session.
@@ -60,6 +61,7 @@ jobs:
             look)    python3 towers/tower_bot.py look ;;
             flatten) python3 towers/tower_bot.py flatten ;;
             report)  python3 towers/tower_bot.py report ;;
+            chain-test) echo "next=again" >> "$GITHUB_OUTPUT" ;;
             *)       python3 towers/tower_bot.py session ;;
           esac
       - name: Save the Vault
