@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""Build the Scalp City page's data file from the towers Vault.
+
+    python3 build_data.py /path/to/noise-band-bot  out/data.json
+
+Reads only what the towers bot wrote: towers/vault (feed/<day>.json, days.json,
+trades.csv, signals.csv, books.json), the rule file and the switches file.
+Every number on the page comes from this file. Nothing is made up here.
+"""
+import csv
+import json
+import sys
+from collections import Counter, defaultdict
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+KEEP_DAYS = 20                      # days that can be replayed on the page
+LANDMARKS = {"QQQ": "one-wtc", "SPY": "empire-state", "IWM": "transamerica"}
+
+
+def secs(hms: str) -> int:
+    h, m, s = (int(x) for x in hms.split(":"))
+    return (h - 9) * 3600 + (m - 30) * 60 + s
+
+
+def read_csv(p: Path) -> list:
+    if not p.exists():
+        return []
+    with p.open(newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def build(repo: Path) -> dict:
+    tw = repo / "towers"
+    vault = tw / "vault"
+    rule = json.loads((tw / "rules" / "towers_v1.json").read_text())
+    toggles = json.loads((tw / "config" / "toggles.json").read_text())
+    days = json.loads((vault / "days.json").read_text()) if (vault / "days.json").exists() else []
+    books = json.loads((vault / "books.json").read_text()) if (vault / "books.json").exists() else {}
+    trades = [r for r in read_csv(vault / "trades.csv")]
+    signals = read_csv(vault / "signals.csv")
+    bots = rule["bots"]
+    tower_ids = list(dict.fromkeys(b["tower"] for b in bots))
+    name_of = {b["id"]: b["name"] for b in bots}
+
+    towers = [{"id": t, "name": t, "landmark": LANDMARKS.get(t, "empire-state"),
+               "bots": [b["id"] for b in bots if b["tower"] == t]} for t in tower_ids]
+
+    # ---- history: one record per recorded day, units = the towers ----
+    history = []
+    for d in sorted(days, key=lambda x: x["key"]):
+        by = {u["id"]: u for u in d["units"]}
+        units = []
+        for t in towers:
+            us = [by[b] for b in t["bots"] if b in by]
+            units.append({"value": round(sum(u["value"] for u in us), 2),
+                          "events": sum(u["events"] for u in us), "good": sum(u["good"] for u in us)})
+        history.append({"key": d["key"], "total": d["total"], "events": d["events"], "good": d["good"],
+                        "units": units, "hours": d["hours"], "watch": bool(d.get("watch_only")),
+                        "note": d.get("note", "")})
+
+    # ---- replayable days ----
+    out_days = {}
+    for d in sorted(days, key=lambda x: x["key"])[-KEEP_DAYS:]:
+        key = d["key"]
+        fp = vault / "feed" / f"{key}.json"
+        if not fp.exists():
+            continue
+        feed = json.loads(fp.read_text())
+        tdata = {}
+        for t in tower_ids:
+            f = feed["towers"].get(t) or {}
+            tdata[t] = {"bars": [[round(b["o"], 2), round(b["h"], 2), round(b["l"], 2), round(b["c"], 2)]
+                                 for b in f.get("series", [])],
+                        "level": round(f["level"], 2) if f.get("level") is not None else None,
+                        "range": [round(x, 2) for x in f["open_range"]] if f.get("open_range") else None}
+        tr = []
+        for r in trades:
+            if r["day"] != key:
+                continue
+            tr.append({"bot": r["bot"], "name": name_of.get(r["bot"], r["bot"]), "tower": r["tower"],
+                       "side": "UP" if r["side"] == "call" else "DOWN",
+                       "tin": secs(r["entry_time"]), "tout": secs(r["exit_time"]),
+                       "uin": float(r["underlying_entry"] or 0), "uout": float(r["underlying_exit"] or 0),
+                       "pnl": float(r["pnl_usd"]), "charged": float(r["pnl_usd_spread_charged"]),
+                       "qty": int(r["qty"]), "reason": r["exit_reason"], "etype": r["entry_type"],
+                       "score": int(r["score"]) if r["score"] not in ("", None) else None})
+        tr.sort(key=lambda x: (x["tin"], x["bot"]))
+        sg, seen = [], set()
+        day_sig = [r for r in signals if r["day"] == key]
+        for r in day_sig:
+            k = (r["tower"], r["time"], r["action"], r["reason"])
+            if r["action"] == "buy" or k in seen:      # buys are shown as trades
+                continue
+            seen.add(k)
+            n = sum(1 for x in day_sig if (x["tower"], x["time"], x["action"], x["reason"]) == k)
+            sg.append({"t": secs(r["time"]), "tower": r["tower"], "action": r["action"], "reason": r["reason"],
+                       "side": "UP" if r["direction"] == "up" else "DOWN", "etype": r["entry_type"],
+                       "score": int(r["score"]) if r["score"] else None, "bots": n})
+        counts = Counter(r["action"] for r in day_sig)
+        reasons = Counter(r["reason"] for r in day_sig if r["action"] == "skip")
+        out_days[key] = {"watch": bool(d.get("watch_only")), "note": d.get("note", ""), "towers": tdata,
+                         "trades": tr, "signals": sg,
+                         "sig": {"checks": len(day_sig), "buy": counts.get("buy", 0),
+                                 "watch": counts.get("watch", 0), "skip": counts.get("skip", 0),
+                                 "reasons": dict(reasons.most_common())}}
+
+    # ---- per-bot results across every recorded trade on this rule version ----
+    by_bot = defaultdict(list)
+    for r in sorted(trades, key=lambda x: (x["day"], x["exit_time"])):
+        if r["rule"] == rule["rule"]:
+            by_bot[r["bot"]].append(r)
+    stats = []
+    for b in bots:
+        rows = by_bot.get(b["id"], [])
+        pn = [float(r["pnl_usd"]) for r in rows]
+        ch = [float(r["pnl_usd_spread_charged"]) for r in rows]
+        wins, losses = [x for x in pn if x > 0], [x for x in pn if x <= 0]
+        curve, c = [], 0.0
+        for x in pn:
+            c += x
+            curve.append(round(c, 2))
+        stats.append({"id": b["id"], "name": b["name"], "tower": b["tower"], "risk": b["risk"],
+                      "risk_pct": b["risk_pct"], "stop_atr": b["stop_atr"],
+                      "book_start": b["book"], "book": books.get(b["id"], b["book"]),
+                      "trades": len(pn), "wins": len(wins), "total": round(sum(pn), 2),
+                      "charged": round(sum(ch), 2),
+                      "avg_win": round(sum(wins) / len(wins), 2) if wins else None,
+                      "avg_loss": round(sum(losses) / len(losses), 2) if losses else None,
+                      "worst": round(min(pn), 2) if pn else None, "curve": curve})
+
+    latest = max(out_days) if out_days else None
+    now = datetime.now(ZoneInfo("America/New_York"))
+    return {"built": now.strftime("%b %-d, %Y %-I:%M %p") + " ET", "rule": rule["rule"], "latest": latest,
+            "first": history[0]["key"] if history else None,
+            "verdict_at": rule["pass_mark"]["first_verdict_at_trades_per_bot"],
+            "daily_loss_pct": rule["settings"]["daily_loss_pct"],
+            "max_hold": rule["settings"]["max_hold_seconds"],
+            "towers": towers, "bots": stats, "toggles": toggles, "days": out_days, "history": history}
+
+
+if __name__ == "__main__":
+    repo, out = Path(sys.argv[1]), Path(sys.argv[2])
+    data = build(repo)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(data, separators=(",", ":")))
+    print(f"{out}: {out.stat().st_size:,} bytes; days {list(data['days'])}; latest {data['latest']}; "
+          f"trades {sum(b['trades'] for b in data['bots'])}")

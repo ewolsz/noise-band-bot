@@ -1,0 +1,22 @@
+/* ---- the Desk: risk levels and switches (added for the towers) ---- */
+#desk{position:absolute;z-index:8;left:50%;top:calc(var(--bar,84px) + 4px);transform:translateX(-50%);width:min(1080px,calc(100vw - 20px));
+  max-height:calc(100vh - var(--bar,84px) - 46px);display:flex;flex-direction:column;background:var(--panel-solid);border:1px solid var(--edge-hot);border-radius:12px;pointer-events:auto;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+#desk[hidden]{display:none}
+#k-sub{font-family:var(--mono);font-size:10.5px;color:var(--dim);margin-right:auto}
+.k-cap{font-family:var(--mono);font-size:10px;color:var(--dim);margin-top:8px;line-height:1.5}
+.k-scroll{overflow-x:auto;margin-top:8px}
+.k-table{border-collapse:collapse;width:100%;min-width:640px;font-family:var(--mono);font-size:11.5px;font-variant-numeric:tabular-nums}
+.k-table th{font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);font-weight:500;text-align:right;padding:4px 8px;border-bottom:1px solid var(--edge);white-space:nowrap}
+.k-table td{text-align:right;padding:6px 8px;border-bottom:1px solid var(--edge);white-space:nowrap}
+.k-table th:first-child,.k-table td:first-child{text-align:left}
+.k-table td.up{color:var(--call-ink,var(--call))} .k-table td.down{color:var(--put-ink,var(--put))}
+.k-table tr.sep td{border-top:2px solid var(--edge-hot)}
+#k-chart{display:block;width:100%;height:auto;margin-top:8px}
+.k-sw{border-collapse:collapse;width:100%;min-width:300px;font-family:var(--mono);font-size:11.5px}
+.k-sw th{font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);font-weight:500;padding:4px 8px;text-align:center;border-bottom:1px solid var(--edge)}
+.k-sw td{padding:5px 8px;text-align:center;border-bottom:1px solid var(--edge)}
+.k-sw th:first-child,.k-sw td:first-child{text-align:left}
+.k-on,.k-off{display:inline-block;min-width:38px;border-radius:999px;padding:1px 8px;font-size:10px;letter-spacing:.08em;border:1px solid}
+.k-on{color:var(--call-ink,var(--call));border-color:var(--call)}
+.k-off{color:var(--dim);border-color:var(--edge-hot);border-style:dashed}
+body.inside #deskbtn{display:none!important}
