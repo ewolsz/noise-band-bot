@@ -8,6 +8,11 @@ Fixes and changes that are not rule changes go here, newest first. A change to a
 - Morning job, 9:25 AM to 12:30 PM: no tick errors. Day levels read for QQQ, SPY and IWM at 9:45:11. Same-day contracts found and quotes read for all three. 46 signal checks: 29 would have bought, 15 skipped by the chop filter, 2 by the trend filter. Handover at 12:30:00; the afternoon job started 3 seconds later.
 - FIX (bug, not a rule change): after the 3:25 PM wrap-up the job went on to wait for the next session inside the same job, so the day's record was not saved to the Vault until that wait ended, about two and a half hours later. The job now ends right after the wrap-up (and after a handover), which saves the Vault at once; a fresh job does the waiting. A test was added that failed on the old code and passes on the new. Self-check: 25 tests.
 
+- Afternoon job, 12:30 PM to the 3:25 PM wrap-up: no tick errors. Phone note sent. Full day: 107 signal checks; 48 would have bought (24 separate signals: 12 on QQQ counted once per bot, 7 on SPY, 5 on IWM), all puts after the market turned down; 59 skipped (43 trend filter, 15 chop filter, 1 quote missing or spread too wide). No score fell below 45. Spreads at the signals: median 1.2% of the option price on QQQ, 1.3% on SPY, 2.2% on IWM; worst about 5 to 6%.
+- Data note: 12 of 354 one-minute bars on QQQ and 21 on IWM had no range (one print or none on the single exchange the free feed covers). SPY had none. This is the thin-sample limit already listed, seen in practice.
+- The day's record reached the Vault at 5:50 PM because of the bug fixed above.
+- Watch-only turned off at 6:01 PM after the clean day, as the approved plan says. Paper orders start Tuesday 15 December. The order path (buy, wait for fill, sell, tags) has only run against the pretend broker so far.
+
 ## 2026-12-12 (live checks on GitHub, after the code was pushed)
 
 - GitHub linked to Claude by Evan; code pushed to `main` exactly as tested.
