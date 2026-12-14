@@ -1,6 +1,6 @@
 {
   "master": {
-    "watch_only": true,
+    "watch_only": false,
     "all_stop": false
   },
   "towers": {
