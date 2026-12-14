@@ -2,6 +2,12 @@
 
 Fixes and changes that are not rule changes go here, newest first. A change to any setting in the rule file is a new rule version instead.
 
+## 2026-12-14 (first live session, watch-only)
+
+- The chain carried itself overnight (jobs at 6:00 PM, 11:20 PM, 4:41 AM, then 9:25:02 AM New York). GitHub's own timer fired twice all weekend, both too early to count, so the first job was started by hand on Sunday evening.
+- Morning job, 9:25 AM to 12:30 PM: no tick errors. Day levels read for QQQ, SPY and IWM at 9:45:11. Same-day contracts found and quotes read for all three. 46 signal checks: 29 would have bought, 15 skipped by the chop filter, 2 by the trend filter. Handover at 12:30:00; the afternoon job started 3 seconds later.
+- FIX (bug, not a rule change): after the 3:25 PM wrap-up the job went on to wait for the next session inside the same job, so the day's record was not saved to the Vault until that wait ended, about two and a half hours later. The job now ends right after the wrap-up (and after a handover), which saves the Vault at once; a fresh job does the waiting. A test was added that failed on the old code and passes on the new. Self-check: 25 tests.
+
 ## 2026-12-12 (live checks on GitHub, after the code was pushed)
 
 - GitHub linked to Claude by Evan; code pushed to `main` exactly as tested.

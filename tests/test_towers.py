@@ -549,11 +549,21 @@ class SessionTests(unittest.TestCase):
         self.assertEqual([TB.count_crash(h.vault, MON) for _ in range(4)], [1, 2, 3, 4])
         self.assertEqual(TB.count_crash(h.vault, "2026-12-15"), 1)        # a new day starts the count again
 
+    def test_the_job_ends_right_after_the_wrap_up_so_the_vault_is_saved(self):
+        h = Harness(TB.at(MON, "15:20"))
+        self.addCleanup(h.close)
+        self.assertEqual(h.job(), "again")                                 # ends at once; a fresh job waits
+        self.assertLess(h.clock.now(), TB.at(MON, "15:27"))
+        self.assertTrue(h.wrapped(MON))
+        self.assertEqual(h.job(), "again")                                 # the fresh job naps toward Tuesday
+        self.assertGreater(h.clock.now(), TB.at(MON, "20:00"))
+
     def test_friday_wrap_up_stops_the_chain(self):
         h = Harness(TB.at("2026-12-18", "15:20"))
         self.addCleanup(h.close)
-        self.assertEqual(h.job(), "none")                                  # Monday is more than 18 hours away
+        self.assertEqual(h.job(), "again")                                 # wrap up, save the Vault
         self.assertTrue(json.loads((h.vault / "days.json").read_text()))
+        self.assertEqual(h.job(), "none")                                  # Monday is more than 18 hours away
 
 
 if __name__ == "__main__":

@@ -366,9 +366,10 @@ class Engine:
         if today in early:
             summary(f"{today} is an early-close day. The towers sit out.")
         if today in normal and now >= at(today, "09:30") - START_BEFORE_OPEN and not self.wrapped(today):
-            if self.trade(today) == "again":
-                return "again"
-            now = self.now()
+            self.trade(today)
+            # Hand over or wrapped up: either way end this job now. Ending it saves the
+            # Vault straight away; a fresh job does the waiting for the next session.
+            return "again"
         nxt = None
         for d in normal:
             start = at(d, "09:30") - START_BEFORE_OPEN
