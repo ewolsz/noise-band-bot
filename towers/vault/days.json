@@ -1,0 +1,69 @@
+[
+ {
+  "key": "2026-12-14",
+  "rule": "towers_v1",
+  "watch_only": true,
+  "total": 0.0,
+  "events": 0,
+  "good": 0,
+  "units": [
+   {
+    "id": "qqq",
+    "value": 0.0,
+    "events": 0,
+    "good": 0
+   },
+   {
+    "id": "qqq-og",
+    "value": 0.0,
+    "events": 0,
+    "good": 0
+   },
+   {
+    "id": "qqq-trend",
+    "value": 0.0,
+    "events": 0,
+    "good": 0
+   },
+   {
+    "id": "spy",
+    "value": 0.0,
+    "events": 0,
+    "good": 0
+   },
+   {
+    "id": "iwm",
+    "value": 0.0,
+    "events": 0,
+    "good": 0
+   }
+  ],
+  "hours": [
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0
+  ],
+  "books": {
+   "qqq": 10000.0,
+   "qqq-og": 10000.0,
+   "qqq-trend": 10000.0,
+   "spy": 10000.0,
+   "iwm": 10000.0
+  },
+  "signals": {
+   "watch": 48,
+   "skip": 59,
+   "all": 107
+  },
+  "levels": {
+   "QQQ": 647.06,
+   "SPY": 709.24,
+   "IWM": 264.98
+  },
+  "note": ""
+ }
+]
