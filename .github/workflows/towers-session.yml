@@ -80,3 +80,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run towers-session.yml --ref "${GITHUB_REF_NAME}"
+      # GitHub does not start "Towers news" when a job this chain started ends (it ignores
+      # that trigger for runs started with the workflow's own token), so the session asks for
+      # it directly. Any run may ask: the news job itself does nothing unless the trading day
+      # is over, the towers saved today's record, and today is not logged yet.
+      - name: Ask for the news log
+        if: always() && (github.event_name == 'schedule' || inputs.do == '' || inputs.do == 'session')
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run towers-news.yml --ref "${GITHUB_REF_NAME}"
