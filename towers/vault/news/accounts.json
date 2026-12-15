@@ -1,0 +1,54 @@
+{
+ "benzinga": {
+  "id": "44060322",
+  "username": "Benzinga"
+ },
+ "breakoutstocks": {
+  "id": "15897179",
+  "username": "BreakoutStocks"
+ },
+ "bespokeinvest": {
+  "id": "28571999",
+  "username": "bespokeinvest"
+ },
+ "wsjmarkets": {
+  "id": "28164923",
+  "username": "WSJmarkets"
+ },
+ "ibdinvestors": {
+  "id": "21328656",
+  "username": "IBDinvestors"
+ },
+ "cnbc": {
+  "id": "20402945",
+  "username": "CNBC"
+ },
+ "federalreserve": {
+  "id": "26538229",
+  "username": "federalreserve"
+ },
+ "deitaone": {
+  "id": "2704294333",
+  "username": "DeItaone"
+ },
+ "peterlbrandt": {
+  "id": "247857712",
+  "username": "PeterLBrandt"
+ },
+ "jamiesaettele": {
+  "id": "22973525",
+  "username": "JamieSaettele"
+ },
+ "kobeissiletter": {
+  "id": "3316376038",
+  "username": "KobeissiLetter"
+ },
+ "barchart": {
+  "id": "28212513",
+  "username": "Barchart"
+ },
+ "business": {
+  "id": "34713362",
+  "username": "business"
+ }
+}
