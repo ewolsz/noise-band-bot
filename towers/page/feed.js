@@ -16,7 +16,13 @@
    markers, reference; plus market, events, HISTORY, replayDay, loadDay, goLive.
 */
 
-const DATA = window.__DATA__ || await (await fetch('data.json', {cache:'no-store'})).json();
+/* The page carries a copy of the data, and reads data.json beside it when that is there and newer
+   (the after-close refresh replaces only data.json). */
+let DATA = window.__DATA__ || null;
+try{
+  const r = await fetch('data.json', {cache:'no-store'});
+  if(r.ok){ const d = await r.json(); if(d && d.days && d.towers) DATA = d; }
+}catch(e){ /* no data file beside the page: use the copy inside it */ }
 
 const FMT = {
   signed: n => (n < 0 ? '-' : '+') + '$' + Math.abs(Math.round(n)).toLocaleString('en-US'),
