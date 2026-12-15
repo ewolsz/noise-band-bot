@@ -55,7 +55,7 @@ To flip one: Actions > Towers switches > Run workflow. A running session reads t
 - The rule has never been backtested. This is a forward paper test, judged at 300 trades per bot; below 100 trades the numbers are mostly noise.
 - Paper fills are better than real fills, most of all on same-day options sold within minutes. Every result is also reported with half the quoted spread charged on each side.
 - Free Alpaca data: real-time stock bars from one exchange only; option quotes are indicative.
-- Prices are checked every 5 seconds. A fast move can pass a stop before it is seen.
+- Open trades are checked about once a second. A fast move can still pass a stop before it is seen. Entries are decided on 1-minute bars.
 - Alpaca rejects new same-day-expiry orders from 3:15 PM (3:30 PM for broad ETFs) and may start closing expiring positions at 3:30 PM, which is why the towers finish at 3:25 PM.
 - Early-close days are skipped.
 

@@ -73,7 +73,7 @@
     "history_sessions": 20,
     "last_entry": "15:10",
     "flat_at": "15:25",
-    "tick_seconds": 5,
+    "tick_seconds": 1,
     "settle_seconds": 8
   },
 
@@ -94,7 +94,7 @@
   "known_limits": [
     "Never backtested. Paper fills are better than real fills, most of all on same-day options sold within minutes.",
     "Free Alpaca data: real-time stock bars come from one exchange (IEX), so volume is a thin sample; option quotes are indicative.",
-    "Prices are checked every 5 seconds, so a fast move can pass a stop before it is seen. The loss on a trade can exceed its budget.",
+    "Open trades are checked about once a second (changed from every 5 seconds on 15 December 2026, before the first paper trade). A fast move can still pass a stop before it is seen, so the loss on a trade can exceed its budget. Entries are decided on 1-minute bars, read about 8 seconds after each minute ends.",
     "The expected loss at the stop assumes the option moves half as much as the underlying. Same-day options near the money can move more.",
     "Not financial advice."
   ]

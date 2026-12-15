@@ -2,6 +2,11 @@
 
 Fixes and changes that are not rule changes go here, newest first. A change to any setting in the rule file is a new rule version instead.
 
+## 2026-12-15 (before the first paper trade)
+
+- Evan asked for the towers to follow live prices as closely as possible. Open trades are now checked about once a second instead of every 5 seconds (`tick_seconds` 5 to 1 in the rule file). No trade had been placed under towers_v1 when this changed, so the trade count is unaffected. At about two data calls a second while a trade is open this stays under Alpaca's 200 calls a minute.
+- What "live" means on the free Alpaca plan: stock prices are real time but from one exchange; option quotes are real time but slightly adjusted ("indicative"). Entries are still decided on 1-minute bars read about 8 seconds after each minute ends. Tick-by-tick streaming and full-market quotes would need a streaming rewrite and Alpaca's paid data plan; not done.
+
 ## 2026-12-14 (first live session, watch-only)
 
 - The chain carried itself overnight (jobs at 6:00 PM, 11:20 PM, 4:41 AM, then 9:25:02 AM New York). GitHub's own timer fired twice all weekend, both too early to count, so the first job was started by hand on Sunday evening.
