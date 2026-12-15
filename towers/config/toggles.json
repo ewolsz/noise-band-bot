@@ -28,7 +28,7 @@
       "daily_loss_limit": true,
       "trend_filter": true,
       "trailing_stops": true,
-      "chop_filter": true,
+      "chop_filter": false,
       "profit_lock": true
     }
   }
