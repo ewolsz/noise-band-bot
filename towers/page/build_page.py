@@ -49,7 +49,15 @@ def build(design: str, data: dict | None) -> str:
              "// the city opens on the latest recorded day, at its end\nshowEnd();\nmarket.bell=null;\n")
     # while the clock follows New York's real time, the feed writes the clock pill
     s = swap(s, "clockEl.textContent=(market.replay?LABELS.replaying", "clockEl.textContent=cityLabel()||(market.replay?LABELS.replaying")
-    # after a jump to the end of a day the ticker is rebuilt from the logs
+    # the weather comes from the forecast in the data file when it has this hour
+    s = swap(s, "function fetchWeather(){\n  try{",
+             "function fetchWeather(){\n  const fc=cityWeather(); if(fc){ wxLive=fc; if(WX.manual<0){ try{ readWeather(fc); }catch(e){} } return; }\n  try{")
+    # the speed button belongs to a replay only
+    s = swap(s, '<button class="btn" id="speedbtn" type="button">Speed ×1</button>',
+             '<button class="btn" id="speedbtn" type="button" hidden>Speed ×1</button>')
+    s = swap(s, "if(wasReplay && !market.replay){ speed=1; speedBtn.textContent='Speed ×1'; }",
+             "speedBtn.hidden=!market.replay; if(wasReplay && !market.replay){ speed=1; speedBtn.textContent='Speed ×1'; }")
+
     s = swap(s, "if(simT<tBefore || (repBefore && !market.replay)){ rebuildTape(); drawTape(); }",
              "if(simT<tBefore || (repBefore && !market.replay) || market.jumped){ market.jumped=false; rebuildTape(); drawTape(); }")
     if data is not None:

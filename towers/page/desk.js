@@ -97,7 +97,7 @@ function renderNews(){
 document.getElementById('k-newsbar').addEventListener('click',e=>{ const b=e.target.closest('.k-flag'); if(!b) return; newsFlag=b.dataset.f; renderNews(); });
 
 function renderDesk(){
-  document.getElementById('k-sub').textContent='Paper account · rule '+DATA.rule+' · built '+DATA.built;
+  document.getElementById('k-sub').textContent='Paper account · rule '+DATA.rule+' · built '+DATA.built+(DATA.weather?' · weather: Open-Meteo forecast':'');
   const tot=DATA.bots.reduce((a,b)=>a+b.total,0), chg=DATA.bots.reduce((a,b)=>a+b.charged,0),
         n=DATA.bots.reduce((a,b)=>a+b.trades,0), w=DATA.bots.reduce((a,b)=>a+b.wins,0),
         books=DATA.bots.reduce((a,b)=>a+b.book,0);

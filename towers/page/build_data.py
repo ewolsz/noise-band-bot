@@ -52,6 +52,19 @@ def news_for(vault: Path, key: str):
             "error": str(n.get("error") or "")[:160], "posts": posts}
 
 
+def weather_for(vault: Path, now: datetime):
+    """The saved hourly forecast from two hours ago onward, as short rows for the page. None when there is none."""
+    p = vault / "weather.json"
+    if not p.exists():
+        return None
+    w = json.loads(p.read_text())
+    start = now.strftime("%Y-%m-%dT%H:00")
+    rows = [[h["t"], h["temp"], h["day"], h["code"], h["cloud"], h["wind"]] for h in w.get("hours", [])]
+    i = next((k for k, r in enumerate(rows) if r[0] >= start), len(rows))
+    rows = rows[max(0, i - 2):][:130]
+    return {"fetched": w.get("fetched", ""), "source": w.get("source", ""), "hours": rows} if rows else None
+
+
 def build(repo: Path) -> dict:
     tw = repo / "towers"
     vault = tw / "vault"
@@ -160,7 +173,7 @@ def build(repo: Path) -> dict:
             "verdict_at": rule["pass_mark"]["first_verdict_at_trades_per_bot"],
             "daily_loss_pct": rule["settings"]["daily_loss_pct"],
             "max_hold": rule["settings"]["max_hold_seconds"],
-            "towers": towers, "bots": stats, "toggles": toggles, "news_flags": news_flags, "closed": CLOSED,
+            "towers": towers, "bots": stats, "toggles": toggles, "news_flags": news_flags, "closed": CLOSED, "weather": weather_for(vault, now),
             "days": out_days, "history": history}
 
 

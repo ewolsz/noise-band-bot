@@ -9,6 +9,8 @@ name: Towers news
 # below is only a backup. Only post IDs, times, accounts and topic flags are
 # saved; the words of a post are never written to this public repository.
 #
+# Each run also saves New York's hourly weather forecast for the page's sky.
+#
 # By hand: Actions > Towers news > Run workflow.
 on:
   workflow_run:
@@ -50,7 +52,11 @@ jobs:
         with:
           ref: main
       - name: Self-check
-        run: python3 -m unittest discover -s tests -p "test_news.py"
+        run: python3 -m unittest discover -s tests -p "test_news.py" && python3 -m unittest discover -s tests -p "test_weather.py"
+      # New York's hourly forecast for the page's sky (Open-Meteo, no key). Runs every time; shown only.
+      - name: Weather
+        continue-on-error: true
+        run: python3 towers/weather.py
       - name: News
         env:
           X_BEARER_TOKEN: ${{ secrets.X_BEARER_TOKEN }}
@@ -67,9 +73,9 @@ jobs:
         run: |
           git config user.name "towers-bot"
           git config user.email "towers-bot@users.noreply.github.com"
-          git add towers/vault/news
+          git add towers/vault/news towers/vault/weather.json 2>/dev/null || git add towers/vault/news
           if ! git diff --cached --quiet; then
-            git commit -m "News log: $(TZ=America/New_York date '+%Y-%m-%d %H:%M') New York"
+            git commit -m "News and weather: $(TZ=America/New_York date '+%Y-%m-%d %H:%M') New York"
             for n in 1 2 3 4 5; do
               if git pull --rebase origin main && git push origin HEAD:main; then
                 break

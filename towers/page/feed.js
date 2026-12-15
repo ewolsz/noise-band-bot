@@ -279,6 +279,17 @@ function buildHistory(onProgress){
   HISTORY.done = true; onProgress();
 }
 
+/* The weather for this hour in New York, from the forecast the data file carries (fetched by the towers'
+   GitHub job from Open-Meteo, the service the design names; a forecast, not a live reading).
+   null when the file has no forecast for this hour: the renderer then tries the service itself. */
+function cityWeather(){
+  const wx = DATA.weather, w = wall();
+  const k = w.key + 'T' + String(Math.floor(w.sec / 3600)).padStart(2, '0') + ':00';
+  const h = wx && wx.hours ? wx.hours.find(x => x[0] === k) : null;
+  LABELS.wxPlace = h ? 'NYC forecast' : 'NYC';
+  return h ? { temperature_2m:h[1], is_day:h[2], weather_code:h[3], cloud_cover:h[4], wind_speed_10m:h[5] } : null;
+}
+
 /* Outside a replay: set the city's clock from New York's real time. simT counts from 9:30 AM of the
    day on show, so it simply runs on past that day's close, through the night and into the next date. */
 function wallTick(){
@@ -346,6 +357,7 @@ function applyData(d){
   market.bell = 'close';                                         // the day's result arrives with the closing bell
   HISTORY.want = DATA.history.length;
   if(histCb) buildHistory(histCb);
+  fetchWeather();
   if(!deskEl.hidden) renderDesk();
 }
 document.addEventListener('visibilitychange', () => { if(!document.hidden) pollData(true); });
