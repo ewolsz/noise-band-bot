@@ -9,24 +9,43 @@ const kCls=n=>n==null||n===0?'':n>0?'up':'down';
 const SWITCH_NAMES=[['auto_trading','Auto trading'],['stop_loss','Stop loss'],['daily_loss_limit','Daily loss limit'],['trend_filter','Trend filter'],['trailing_stops','Trailing stops'],['chop_filter','Chop filter'],['profit_lock','Profit lock']];
 const kChip=on=>'<span class="'+(on?'k-on':'k-off')+'">'+(on?'ON':'OFF')+'</span>';
 
-/* ---- Changing a switch from the page ----
-   The page cannot reach GitHub. It starts Evan's own scheduled task "Towers switch" through his
-   Claude Code Remote connector (with his consent, as him), and that task runs the GitHub form
-   "Towers switches". The switch states shown are as of the last page build; a change made here
-   shows as SENT until the next build, and the task sends Evan a message when it is done. */
-const SWITCH_TASK='trig_01BhUQq7dw1tTk53VAmd3LCj', SWITCH_SERVER='Claude Code Remote';
+/* ---- Changing a switch from the page (only Evan changes switches) ----
+   The page cannot reach GitHub. It starts Evan's own scheduled task "Towers switch (silent)" through his
+   Claude Code Remote connector (with his consent, as him). That task runs the GitHub form "Towers
+   switches", then rebuilds and publishes this page's data.json, and sends no message. While a change is
+   on its way the switch shows SENT and the page re-reads data.json; the switch shows its real state again
+   once the new file arrives, or says the change was not confirmed after 6 minutes. */
+const SWITCH_TASK='trig_01EpCYq2ncf6nEoJ7tLLv61E', SWITCH_SERVER='Claude Code Remote';
 const SWITCH_FORM='https://github.com/ewolsz/noise-band-bot/actions/workflows/towers-switches.yml';
 const SW_WORDS={auto_trading:'auto trading',stop_loss:'stop loss',daily_loss_limit:'daily loss limit',trend_filter:'trend filter',trailing_stops:'trailing stops',chop_filter:'chop filter',profit_lock:'profit lock',watch_only:'watch only',all_stop:'all-stop'};
-let MCP=null, mcpTried=false, swBusy=false, swAsk=null;
-const SENT_KEY='sc-switch-sent';
-let SENT={};                                   // "TOWER.switch" -> {want, at, built}: changes sent since the last build
+let MCP=null, mcpTried=false, swBusy=false, swAsk=null, swNote=null;
+const SENT_KEY='sc-switch-sent-2', SW_WAIT=6*60e3, SW_AGAIN=4*60e3;
+let SENT={};                                   // "TOWER.switch" -> {want, at}: changes on their way
 try{ const o=JSON.parse(localStorage.getItem(SENT_KEY)||'{}'); if(o && typeof o==='object') SENT=o; }catch(e){ SENT={}; }
 function saveSent(){ try{ localStorage.setItem(SENT_KEY, JSON.stringify(SENT)); }catch(e){} }
-function pruneSent(){                          // a sent change is settled once a newer build is on show, or after 2 hours
+const swWhat=(t,k)=>(t==='ALL'?'':t+' ')+(SW_WORDS[k]||k);
+function swValue(t,k){                         // the switch as the data file on show has it
+  if(k in DATA.toggles.master) return !!DATA.toggles.master[k];
+  const T=DATA.toggles.towers[t]; return !!T && T[k]!==false;
+}
+function pruneSent(){                          // settle sent changes against the data file on show
   const now=Date.now(); let n=0;
-  for(const [k,v] of Object.entries(SENT)) if(!v || v.built!==DATA.built || now-v.at>2*3600e3){ delete SENT[k]; n++; }
+  for(const [id,v] of Object.entries(SENT)){
+    const [t,k]=id.split('.');
+    if(!v || typeof v.want!=='boolean'){ delete SENT[id]; n++; continue; }
+    if(swValue(t,k)===v.want){ delete SENT[id]; n++; swNote={text:swWhat(t,k)+' is now '+(v.want?'ON':'OFF')+'. Confirmed on GitHub.', form:false}; }
+    else if(now-v.at>SW_WAIT){ delete SENT[id]; n++; swNote={text:swWhat(t,k)+' was not confirmed as '+(v.want?'ON':'OFF')+' within 6 minutes. Tap it to try again.', form:true}; }
+  }
   if(n) saveSent();
 }
+/* While a change is on its way, look for the rebuilt data file every 25 seconds. */
+setInterval(async()=>{
+  if(!Object.keys(SENT).length || market.replay) return;
+  const d=await fetchData();
+  if(d && d.built_at && d.built_at!==DATA.built_at) takeData(d);
+  pruneSent();
+  if(!deskEl.hidden) renderSwitches();
+}, 25000);
 function getMcp(){
   if(mcpTried) return;
   mcpTried=true;
@@ -48,16 +67,16 @@ function swMsg(text, withForm){
 }
 function swChip(tower, key, built){
   const id=tower+'.'+key, sent=SENT[id];
-  const on=sent?sent.want:built;                 // what the switch is now, as far as the page knows
+  const on=sent?sent.want:built;                 // what the switch is becoming, while a change is on its way
   const cls=sent?'k-wait':on?'k-on':'k-off', label=sent?'SENT → '+(on?'ON':'OFF'):on?'ON':'OFF';
-  return '<button type="button" class="'+cls+'" data-t="'+tower+'" data-k="'+key+'" data-on="'+(on?1:0)+'" data-built="'+(built?1:0)+'" aria-label="'+(SW_WORDS[key]||key)+(tower==='ALL'?'':' '+tower)+' is '+(on?'on':'off')+(sent?' (sent)':'')+'. Tap to change.">'+label+'</button>';
+  return '<button type="button" class="'+cls+'" data-t="'+tower+'" data-k="'+key+'" data-on="'+(on?1:0)+'" aria-label="'+(SW_WORDS[key]||key)+(tower==='ALL'?'':' '+tower)+' is '+(on?'on':'off')+(sent?' (on its way)':'')+'. Tap to change.">'+label+'</button>';
 }
 function askSwitch(tower, key, on){
   const box=document.getElementById('k-swask');
   const sent=SENT[tower+'.'+key];
-  if(sent && Date.now()-sent.at<4*60e3){
+  if(sent && Date.now()-sent.at<SW_AGAIN){
     swAsk=null; box.hidden=true;
-    swMsg('A change to this switch was sent at '+new Date(sent.at).toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'})+' ET and is still on its way. Wait for the message (up to 4 minutes), then tap again if needed.', false);
+    swMsg('A change to this switch was sent at '+new Date(sent.at).toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'})+' ET and is on its way. It shows here when done, usually 2 to 4 minutes.', false);
     return;
   }
   if(!MCP){
@@ -87,12 +106,10 @@ async function sendSwitch(){
   swBusy=true; box.querySelectorAll('button').forEach(b=>b.disabled=true);
   try{
     await MCP.callTool(SWITCH_SERVER, 'fire_trigger', {trigger_id:SWITCH_TASK, text:'SWITCH '+tower+' '+key+' '+(want?'on':'off')});
-    const id=tower+'.'+key, b=document.querySelector('#k-switches button[data-t="'+tower+'"][data-k="'+key+'"]');
-    if(b && (b.dataset.built==='1')===want) delete SENT[id]; else SENT[id]={want, at:Date.now(), built:DATA.built};
-    saveSent();
-    swAsk=null; box.hidden=true;
+    SENT[tower+'.'+key]={want, at:Date.now()}; saveSent();
+    swAsk=null; box.hidden=true; swNote=null;
     renderSwitches();
-    swMsg('Sent '+swNow()+' ET. It takes about 2 to 4 minutes; you get a message when it is done or if it fails.', false);
+    swMsg('Sent '+swNow()+' ET. The switch shows its new state here when it is done, usually 2 to 4 minutes.', false);
   }catch(e){
     const c=(e && e.code)||'';
     box.querySelectorAll('button').forEach(b=>b.disabled=false);
@@ -102,7 +119,8 @@ async function sendSwitch(){
     else if(c==='not_in_manifest' || c==='blocked_by_policy' || c==='not_granted' || c==='capability_disabled' || c==='capability_removed' || c==='held_export')
       swMsg('Not sent: this page isn\'t allowed to start the task in this view.', true);
     else if(c==='tool_error') swMsg('Not sent: the task refused to start.', true);
-    else { box.hidden=true; swAsk=null; swMsg('No clear answer, so it may or may not have started. Wait for a message (about 4 minutes) before trying again.', true); }
+    else { box.hidden=true; swAsk=null; SENT[tower+'.'+key]={want, at:Date.now()}; saveSent(); renderSwitches();
+           swMsg('No clear answer, so it may or may not have started. If it did, the switch updates here within about 4 minutes.', true); }
   }finally{ swBusy=false; }
 }
 function renderSwitches(){
@@ -112,7 +130,8 @@ function renderSwitches(){
     SWITCH_NAMES.map(([k,l])=>'<tr><td>'+l+'</td>'+names.map(t=>'<td>'+swChip(t,k,T[t][k]!==false)+'</td>').join('')+'</tr>').join('')+
     '<tr class="sep"><td>Watch only</td><td colspan="'+names.length+'">'+swChip('ALL','watch_only',!!DATA.toggles.master.watch_only)+'</td></tr>'+
     '<tr><td>All stop</td><td colspan="'+names.length+'">'+swChip('ALL','all_stop',!!DATA.toggles.master.all_stop)+'</td></tr>';
-  document.getElementById('k-swcap').textContent='Shown as of '+DATA.built+' · tap one to change it · a strategy switch changed mid-test splits the test data';
+  document.getElementById('k-swcap').textContent='As of '+DATA.built+' · tap one to change it · a strategy switch changed mid-test splits the test data';
+  if(swNote){ swMsg(swNote.text, swNote.form); swNote=null; }
 }
 document.getElementById('k-switches').addEventListener('click',e=>{
   const b=e.target.closest('button[data-k]'); if(!b) return;

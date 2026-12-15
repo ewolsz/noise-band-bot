@@ -105,6 +105,37 @@ def sw(pg, out, d, fail=None):
         pg.click("#k-swask button:not(.go)"); pg.wait_for_timeout(200)
         out["after_cancel"] = q("#k-swask")
 
+def flip_file(d, tower, key, value, minute):
+    j = json.loads((d / "data.json").read_text())
+    j["toggles"]["towers"][tower][key] = value
+    j["built"] = f"Dec 15, 2026 10:{minute:02d} AM ET"; j["built_at"] = j.get("built_at", 0) + 60000 * minute
+    (d / "data.json").write_text(json.dumps(j))
+
+def sw2(pg, out, d):                               # off, confirmed by a rebuilt file; back on, confirmed; then a change that never lands
+    q = lambda s: pg.evaluate("s=>{const e=document.querySelector(s);return e&&!e.hidden?e.innerText:null}", s)
+    chip = lambda: pg.evaluate("document.querySelector('#k-switches button[data-t=\"IWM\"][data-k=\"chop_filter\"]').innerText")
+    pg.click("#deskbtn"); pg.wait_for_timeout(600)
+    pg.click('#k-switches button[data-t="IWM"][data-k="chop_filter"]'); pg.wait_for_timeout(300)
+    out["1_ask"] = q("#k-swask"); pg.click("#k-swask button.go"); pg.wait_for_timeout(500)
+    out["1_sent"] = [chip(), q("#k-swmsg")]
+    flip_file(d, "IWM", "chop_filter", False, 3)    # what the silent task publishes once GitHub has the change
+    pg.wait_for_timeout(27000)
+    out["1_confirmed"] = [chip(), q("#k-swmsg"), q("#k-swcap")]
+    pg.click('#k-switches button[data-t="IWM"][data-k="chop_filter"]'); pg.wait_for_timeout(300)
+    out["2_ask"] = q("#k-swask"); pg.click("#k-swask button.go"); pg.wait_for_timeout(500)
+    out["2_sent"] = chip()
+    flip_file(d, "IWM", "chop_filter", True, 6)
+    pg.wait_for_timeout(27000)
+    out["2_confirmed"] = [chip(), q("#k-swmsg")]
+    pg.click('#k-switches button[data-t="SPY"][data-k="trend_filter"]'); pg.wait_for_timeout(300)
+    pg.click("#k-swask button.go"); pg.wait_for_timeout(500)
+    out["3_sent"] = pg.evaluate("document.querySelector('#k-switches button[data-t=\"SPY\"][data-k=\"trend_filter\"]').innerText")
+    pg.clock.set_fixed_time("2026-12-15T15:08:00Z")  # 8 minutes on, nothing arrived
+    pg.wait_for_timeout(27000)
+    out["3_expired"] = [pg.evaluate("document.querySelector('#k-switches button[data-t=\"SPY\"][data-k=\"trend_filter\"]').innerText"), q("#k-swmsg")]
+    out["calls"] = pg.evaluate("window.__calls.map(c=>c[2].text+' via '+c[2].trigger_id)")
+    out["vault_after"] = pg.evaluate("document.querySelector('#vaulttotal').innerText")
+
 which = sys.argv[1] if len(sys.argv) > 1 else "all"
 real, test = HERE / "out", HERE / "test"
 C = {
@@ -124,6 +155,7 @@ C = {
  "swphone":  lambda: case("S3 switch on phone", real, "2026-12-15T15:00:00Z", w=390, h=844, after=sw, stub=True, shot="s-sw-phone.png"),
  "swappr":   lambda: case("S4 switch, approval needed", real, "2026-12-15T15:00:00Z", after=lambda pg,o,d: sw(pg,o,d,"approval_required"), stub=True),
  "swvague":  lambda: case("S5 switch, no clear answer", real, "2026-12-15T15:00:00Z", after=lambda pg,o,d: sw(pg,o,d,"upstream_error"), stub=True),
+ "swround":  lambda: case("S6 switch off and back on, confirmed by the page", tmp_copy(real), "2026-12-15T15:00:00Z", after=sw2, stub=True, shot="s-sw-round.png"),
  "holiday":  lambda: case("N Fri Dec 25 11AM (closed)", real, "2026-12-25T16:00:00Z"),
 }
 for k in (C if which == "all" else which.split(",")):

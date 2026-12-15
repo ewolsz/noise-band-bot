@@ -168,7 +168,8 @@ def build(repo: Path) -> dict:
     news_flags = list(json.loads(news_cfg.read_text()).get("watch", {})) if news_cfg.exists() else []
     latest = max(out_days) if out_days else None
     now = datetime.now(ZoneInfo("America/New_York"))
-    return {"built": now.strftime("%b %-d, %Y %-I:%M %p") + " ET", "rule": rule["rule"], "latest": latest,
+    return {"built": now.strftime("%b %-d, %Y %-I:%M %p") + " ET", "built_at": int(now.timestamp() * 1000),
+            "rule": rule["rule"], "latest": latest,
             "first": history[0]["key"] if history else None,
             "verdict_at": rule["pass_mark"]["first_verdict_at_trades_per_bot"],
             "daily_loss_pct": rule["settings"]["daily_loss_pct"],

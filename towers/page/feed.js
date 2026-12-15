@@ -336,12 +336,29 @@ async function pollData(force){
   if(market.replay || t - lastPoll < (force ? 30000 : 120000)) return;
   if(!force && !wall().waiting) return;
   lastPoll = t;
+  const d = await fetchData();
+  if(d && (d.latest !== DATA.latest || d.built !== DATA.built) && !market.replay) takeData(d);
+}
+async function fetchData(){
   try{
     const r = await fetch('data.json', { cache:'no-store' });
-    if(!r.ok) return;
+    if(!r.ok) return null;
     const d = await r.json();
-    if(d && d.days && d.towers && d.latest && (d.latest !== DATA.latest || d.built !== DATA.built) && !market.replay) applyData(d);
-  }catch(e){ /* no data file, or no network: keep what is showing */ }
+    return d && d.days && d.towers && d.latest ? d : null;
+  }catch(e){ return null; }                                    // no data file, or no network: keep what is showing
+}
+/* A rebuilt data file. When it shows the same recorded days (a switch change, a mid-day rebuild), only the
+   numbers and switches are swapped in; a new day goes through applyData and rings the closing bell. */
+function takeData(d){
+  if(d.latest === DATA.latest && Object.keys(d.days).join() === Object.keys(DATA.days).join()){
+    DATA = d;
+    for(const k of Object.keys(BOT)) delete BOT[k];
+    for(const b of DATA.bots) BOT[b.id] = b;
+    _w = null;
+    if(!deskEl.hidden) renderDesk();
+    return;
+  }
+  applyData(d);
 }
 function applyData(d){
   DATA = d;
