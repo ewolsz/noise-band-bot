@@ -30,6 +30,7 @@ The full rule, its settings and its pass mark are in `towers/rules/towers_v1.jso
 | `towers/tower_rules.py` | The rule as code (no broker needed). |
 | `towers/tower_bot.py` | The engine: Alpaca paper orders, the session loop, the Vault. |
 | `towers/set_toggle.py` | Flips one switch. |
+| `towers/news.py` | News log from X, once a day after the wrap-up. Shown and logged only; the engine never reads it. Settings in `towers/config/news.json`; saved to `towers/vault/news/` (post IDs, times, accounts, topic flags; never the words of a post). Workflow: `Towers news`. |
 | `towers/vault/` | The Vault: `trades.csv` (every closed trade), `signals.csv` (every signal, taken or skipped, with the reason), `days.json` (one record per day), `books.json` (each bot's balance), `feed/` (each day's bars, level and markers for the Scalp City page). |
 | `tests/test_towers.py` | Self-check, run before every session. Made-up prices and a pretend broker: it proves the plumbing, not the rule. |
 | `.github/workflows/towers-session.yml` | The chain of jobs that waits for, trades and wraps up each session. |

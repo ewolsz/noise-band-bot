@@ -4,11 +4,14 @@
     python3 build_data.py /path/to/noise-band-bot  out/data.json
 
 Reads only what the towers bot wrote: towers/vault (feed/<day>.json, days.json,
-trades.csv, signals.csv, books.json), the rule file and the switches file.
+trades.csv, signals.csv, books.json, news/<day>.json), the rule file and the
+switches file. The news log holds post IDs, times, accounts and topic flags; it
+never holds the words of a post.
 Every number on the page comes from this file. Nothing is made up here.
 """
 import csv
 import json
+import re
 import sys
 from collections import Counter, defaultdict
 from datetime import datetime
@@ -29,6 +32,20 @@ def read_csv(p: Path) -> list:
         return []
     with p.open(newline="") as f:
         return list(csv.DictReader(f))
+
+
+def news_for(vault: Path, key: str):
+    """The day's news log, trimmed for the page. None when the day was not logged."""
+    p = vault / "news" / f"{key}.json"
+    if not p.exists():
+        return None
+    n = json.loads(p.read_text())
+    posts = [{"t": x["t"][11:19], "a": x["account"], "id": x["id"], "m": list(x.get("mentions", []))}
+             for x in n.get("posts", [])
+             if str(x.get("id", "")).isdigit() and re.fullmatch(r"[A-Za-z0-9_]{1,15}", str(x.get("account", "")))]
+    return {"from": n["window"][0], "to": n["window"][1], "until": n.get("covered_until") or n["window"][0],
+            "complete": bool(n.get("complete")), "capped": bool(n.get("capped")),
+            "error": str(n.get("error") or "")[:160], "posts": posts}
 
 
 def build(repo: Path) -> dict:
@@ -101,7 +118,7 @@ def build(repo: Path) -> dict:
         counts = Counter(r["action"] for r in day_sig)
         reasons = Counter(r["reason"] for r in day_sig if r["action"] == "skip")
         out_days[key] = {"watch": bool(d.get("watch_only")), "note": d.get("note", ""), "towers": tdata,
-                         "trades": tr, "signals": sg,
+                         "trades": tr, "signals": sg, "news": news_for(vault, key),
                          "sig": {"checks": len(day_sig), "buy": counts.get("buy", 0),
                                  "watch": counts.get("watch", 0), "skip": counts.get("skip", 0),
                                  "reasons": dict(reasons.most_common())}}
@@ -130,6 +147,8 @@ def build(repo: Path) -> dict:
                       "avg_loss": round(sum(losses) / len(losses), 2) if losses else None,
                       "worst": round(min(pn), 2) if pn else None, "curve": curve})
 
+    news_cfg = tw / "config" / "news.json"
+    news_flags = list(json.loads(news_cfg.read_text()).get("watch", {})) if news_cfg.exists() else []
     latest = max(out_days) if out_days else None
     now = datetime.now(ZoneInfo("America/New_York"))
     return {"built": now.strftime("%b %-d, %Y %-I:%M %p") + " ET", "rule": rule["rule"], "latest": latest,
@@ -137,7 +156,8 @@ def build(repo: Path) -> dict:
             "verdict_at": rule["pass_mark"]["first_verdict_at_trades_per_bot"],
             "daily_loss_pct": rule["settings"]["daily_loss_pct"],
             "max_hold": rule["settings"]["max_hold_seconds"],
-            "towers": towers, "bots": stats, "toggles": toggles, "days": out_days, "history": history}
+            "towers": towers, "bots": stats, "toggles": toggles, "news_flags": news_flags,
+            "days": out_days, "history": history}
 
 
 if __name__ == "__main__":

@@ -59,6 +59,14 @@ def basic(pg, out, shot):
     out["desk_scroll_inside"] = pg.evaluate("(()=>{const t=document.querySelector('.k-table').parentElement;return [t.scrollWidth,t.clientWidth]})()")
     shot("desk")
     pg.evaluate("document.querySelector('#desk .h-body').scrollTo(0, 9999)"); pg.wait_for_timeout(200); shot("desk-bottom")
+    news = lambda: {"day": txt(pg, "#k-newsday"), "cap": txt(pg, "#k-newscap"), "flags": txt(pg, "#k-newsbar"),
+                    "rows": pg.evaluate("document.querySelectorAll('#k-news tr').length"),
+                    "first": pg.evaluate("(()=>{const r=document.querySelectorAll('#k-news tr')[1];return r?[r.innerText,r.querySelector('a').href]:null})()")}
+    out["news"] = news()
+    if pg.evaluate("document.querySelectorAll('#k-newsbar .k-flag').length") > 1:
+        pg.click("#k-newsbar .k-flag:nth-child(2)"); pg.wait_for_timeout(200); out["news_filtered"] = news(); shot("desk-news")
+        pg.click("#k-newsbar .k-flag:nth-child(1)"); pg.wait_for_timeout(100); out["news_all_again"] = news()["rows"]
+    out["news_scroll_inside"] = pg.evaluate("(()=>{const t=document.querySelector('.k-newslist');return [t.scrollWidth,t.clientWidth,t.scrollHeight,t.clientHeight]})()")
     pg.click("#k-close")
 
 if __name__ == "__main__":

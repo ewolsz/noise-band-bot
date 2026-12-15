@@ -49,6 +49,29 @@ function drawRiskChart(){
   cap.textContent='Solid: QQQ (low). Dashed: QQQ OG (moderate). Dotted: QQQ Trend (high). As filled on paper.';
 }
 
+let newsFlag='';
+const kClock=t=>{ const [h,m,x]=t.split(':').map(Number); return ((h+11)%12+1)+':'+String(m).padStart(2,'0')+':'+String(x).padStart(2,'0')+(h<12?' AM':' PM'); };
+const kHM=t=>{ const [h,m]=t.split(':').map(Number); return ((h+11)%12+1)+':'+String(m).padStart(2,'0')+(h<12?' AM':' PM'); };
+function renderNews(){
+  const d=DATA.days[market.day], n=d&&d.news;
+  const bar=document.getElementById('k-newsbar'), tb=document.getElementById('k-news'), cap=document.getElementById('k-newscap');
+  document.getElementById('k-newsday').textContent=market.day?dateOf(market.day).toLocaleDateString('en-US',{weekday:'short',day:'numeric',month:'short'}):'';
+  if(!n){ bar.innerHTML=''; tb.innerHTML=''; cap.textContent='No news logged for this day.'; return; }
+  const counts={}; for(const p of n.posts) for(const m of p.m) counts[m]=(counts[m]||0)+1;
+  if(newsFlag && !counts[newsFlag]) newsFlag='';
+  const flags=(DATA.news_flags||Object.keys(counts)).filter(f=>counts[f]);
+  bar.innerHTML=n.posts.length?[['','All',n.posts.length]].concat(flags.map(f=>[f,f,counts[f]]))
+    .map(([k,l,c])=>'<button type="button" class="k-flag" data-f="'+kEsc(k)+'" aria-pressed="'+(newsFlag===k)+'">'+kEsc(l)+' '+c+'</button>').join(''):'';
+  const rows=n.posts.filter(p=>!newsFlag||p.m.includes(newsFlag));
+  tb.innerHTML=rows.length?'<tr><th>Time (ET)</th><th>Post · opens on X</th><th>Mentions</th></tr>'+rows.map(p=>
+    '<tr><td>'+kClock(p.t)+'</td><td><a href="https://x.com/'+encodeURIComponent(p.a)+'/status/'+encodeURIComponent(p.id)+'" target="_blank" rel="noopener">@'+kEsc(p.a)+' ↗</a></td><td>'+(p.m.map(kEsc).join(' · ')||'—')+'</td></tr>').join(''):'';
+  let c=n.posts.length.toLocaleString('en-US')+' posts · '+kHM(n.from)+' to '+kHM(n.capped||n.error?n.until:n.to)+' ET · reposts and replies left out';
+  if(n.capped) c+=' · daily cap reached, later posts not read';
+  if(n.error) c+=' · stopped early: '+n.error;
+  cap.textContent=c;
+}
+document.getElementById('k-newsbar').addEventListener('click',e=>{ const b=e.target.closest('.k-flag'); if(!b) return; newsFlag=b.dataset.f; renderNews(); });
+
 function renderDesk(){
   document.getElementById('k-sub').textContent='Paper account · rule '+DATA.rule+' · built '+DATA.built;
   const tot=DATA.bots.reduce((a,b)=>a+b.total,0), chg=DATA.bots.reduce((a,b)=>a+b.charged,0),
@@ -74,6 +97,7 @@ function renderDesk(){
     '<tr class="sep"><td>Watch only</td><td colspan="'+names.length+'">'+kChip(!!DATA.toggles.master.watch_only)+'</td></tr>'+
     '<tr><td>All stop</td><td colspan="'+names.length+'">'+kChip(!!DATA.toggles.master.all_stop)+'</td></tr>';
   document.getElementById('k-swcap').textContent='As of '+DATA.built+' · change in GitHub › Actions › Towers switches, or ask Claude';
+  renderNews();
   const d=DATA.days[market.day];
   document.getElementById('k-sigday').textContent=market.day?dateOf(market.day).toLocaleDateString('en-US',{weekday:'short',day:'numeric',month:'short'}):'';
   const box=document.getElementById('k-sig');
