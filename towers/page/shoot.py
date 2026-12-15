@@ -2,7 +2,7 @@
 """Open the built page in a headless browser and look at it.
     python3 shoot.py out/index.html shots [steps...]
 """
-import http.server, socketserver, sys, threading, time, functools, json
+import http.server, os, socketserver, sys, threading, time, functools, json
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -32,6 +32,8 @@ def run(name, w, h, scheme, actions):
         pg.on("pageerror", lambda e: errs.append("pageerror: " + str(e)[:300]))
         pg.on("console", lambda m: errs.append("console: " + m.text[:300]) if m.type == "error" and "ERR_FAILED" not in m.text and "net::" not in m.text else None)
         pg.route("**/*", route)
+        if os.environ.get("SC_NOW"):            # pretend it is this moment, e.g. 2026-12-15T05:53:00Z
+            pg.clock.set_fixed_time(os.environ["SC_NOW"])
         t0 = time.time()
         pg.goto(f"http://127.0.0.1:{port}/{page_file.name}", wait_until="domcontentloaded")
         pg.wait_for_function("window.__cityUp===true", timeout=120000)
@@ -66,6 +68,7 @@ def basic(pg, out, shot):
     if pg.evaluate("document.querySelectorAll('#k-newsbar .k-flag').length") > 1:
         pg.click("#k-newsbar .k-flag:nth-child(2)"); pg.wait_for_timeout(200); out["news_filtered"] = news(); shot("desk-news")
         pg.click("#k-newsbar .k-flag:nth-child(1)"); pg.wait_for_timeout(100); out["news_all_again"] = news()["rows"]
+    out["notes"] = [txt(pg, "#k-notesday"), (txt(pg, "#k-notes") or "")[:400], txt(pg, "#k-notescap")]
     out["news_scroll_inside"] = pg.evaluate("(()=>{const t=document.querySelector('.k-newslist');return [t.scrollWidth,t.clientWidth,t.scrollHeight,t.clientHeight]})()")
     pg.click("#k-close")
 

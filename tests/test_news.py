@@ -98,6 +98,10 @@ class NewsTest(unittest.TestCase):
         self.assertEqual(news.mentions("Powell: S&amp;P 500 and $QQQ fine, tariffs on", w), ["QQQ", "SPY", "FED", "TRADE"])
         self.assertEqual(news.mentions("spying on fedex", w), [])
         self.assertEqual(news.mentions("CPI due 8:30; Russell 2000 leads", w), ["IWM", "DATA"])
+        self.assertEqual(news.mentions("*FED'S POWELL: RATES ARE WELL POSITIONED", w), ["FED", "BREAK"])
+        self.assertEqual(news.mentions("BREAKING: 10-year Treasury yield jumps 12 bps", w), ["RATES", "BREAK"])
+        self.assertEqual(news.mentions("Interest rates held; tariff pause extended", w), ["RATES", "TRADE"])
+        self.assertEqual(news.mentions("Company yielded to pressure this year", w), [])
 
     def test_full_day_is_logged_without_the_words(self):
         x = FakeX(make_posts(150, every_seconds=120))

@@ -27,5 +27,9 @@
 .k-news{min-width:0}
 .k-news th,.k-news td{text-align:left}
 .k-news th{position:sticky;top:0;background:var(--panel-solid)}
-.k-news a{color:var(--ink);text-decoration:underline;text-underline-offset:2px}
+.k-notes{min-width:0;margin-bottom:6px}
+.k-notes th,.k-notes td{text-align:left;white-space:normal;vertical-align:top;line-height:1.45}
+.k-notes td:first-child,.k-notes th:first-child{white-space:nowrap}
+.k-notes a,.k-news a{color:var(--ink);text-decoration:underline;text-underline-offset:2px}
+body.sc-paused #scene{filter:saturate(.45) brightness(.85)}   /* market hours, no record yet: the city waits */
 body.inside #deskbtn{display:none!important}

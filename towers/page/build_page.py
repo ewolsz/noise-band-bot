@@ -47,6 +47,8 @@ def build(design: str, data: dict | None) -> str:
                 "startDay();\nfor(let i=0;i<2100;i++) advance(STEP);\nmarket.bell=null;\n",
              (HERE / "desk.js").read_text() +
              "// the city opens on the latest recorded day, at its end\nshowEnd();\nmarket.bell=null;\n")
+    # while the clock follows New York's real time, the feed writes the clock pill
+    s = swap(s, "clockEl.textContent=(market.replay?LABELS.replaying", "clockEl.textContent=cityLabel()||(market.replay?LABELS.replaying")
     # after a jump to the end of a day the ticker is rebuilt from the logs
     s = swap(s, "if(simT<tBefore || (repBefore && !market.replay)){ rebuildTape(); drawTape(); }",
              "if(simT<tBefore || (repBefore && !market.replay) || market.jumped){ market.jumped=false; rebuildTape(); drawTape(); }")

@@ -49,6 +49,30 @@ function drawRiskChart(){
   cap.textContent='Solid: QQQ (low). Dashed: QQQ OG (moderate). Dotted: QQQ Trend (high). As filled on paper.';
 }
 
+/* Market notes: written after the close from the price record, the post log and published reports.
+   They live in notes.json beside the page; the page only shows them. */
+let NOTES=null, notesAt=-1e9;
+const kAttr=x=>kEsc(x).replace(/"/g,'&quot;');
+const kLink=(u,t)=>/^https:\/\//.test(u||'')?'<a href="'+kAttr(u)+'" target="_blank" rel="noopener">'+kEsc(t||'source')+' ↗</a>':'';
+function renderNotes(){
+  const box=document.getElementById('k-notes'), cap=document.getElementById('k-notescap'), day=document.getElementById('k-notesday');
+  if(!NOTES || !NOTES.day){ day.textContent=''; box.innerHTML=''; cap.textContent='No market notes yet.'; return; }
+  day.textContent=dateOf(NOTES.day).toLocaleDateString('en-US',{weekday:'short',day:'numeric',month:'short'});
+  const mv=(NOTES.moved||[]).map(x=>{ const l=kLink(x.url,x.src); return '<tr><td>'+kEsc(x.t||'')+'</td><td>'+kEsc(x.what||'')+'</td><td>'+kEsc(x.why||'')+(l?' · '+l:'')+'</td></tr>'; }).join('');
+  const ah=(NOTES.ahead||[]).map(x=>{ const l=kLink(x.url,x.src); return '<tr><td>'+kEsc(x.when||'')+'</td><td>'+kEsc(x.event||'')+'</td><td>'+kEsc(x.note||'')+(l?' · '+l:'')+'</td></tr>'; }).join('');
+  box.innerHTML=(mv?'<div class="k-scroll"><table class="k-table k-notes"><tr><th>Time (ET)</th><th>Move</th><th>Likely driver</th></tr>'+mv+'</table></div>':'')+
+                (ah?'<div class="k-scroll"><table class="k-table k-notes"><tr><th>Ahead (ET)</th><th>Event</th><th>Note</th></tr>'+ah+'</table></div>':'');
+  cap.textContent=(NOTES.built?'Written '+NOTES.built+' · ':'')+'from the price record, the post log and published reports · not advice';
+}
+async function loadNotes(){
+  const t=performance.now();
+  if(t-notesAt>=60000){
+    notesAt=t;
+    try{ const r=await fetch('notes.json',{cache:'no-store'}); if(r.ok){ const n=await r.json(); if(n && typeof n==='object') NOTES=n; } }catch(e){}
+  }
+  renderNotes();
+}
+
 let newsFlag='';
 const kClock=t=>{ const [h,m,x]=t.split(':').map(Number); return ((h+11)%12+1)+':'+String(m).padStart(2,'0')+':'+String(x).padStart(2,'0')+(h<12?' AM':' PM'); };
 const kHM=t=>{ const [h,m]=t.split(':').map(Number); return ((h+11)%12+1)+':'+String(m).padStart(2,'0')+(h<12?' AM':' PM'); };
@@ -97,7 +121,7 @@ function renderDesk(){
     '<tr class="sep"><td>Watch only</td><td colspan="'+names.length+'">'+kChip(!!DATA.toggles.master.watch_only)+'</td></tr>'+
     '<tr><td>All stop</td><td colspan="'+names.length+'">'+kChip(!!DATA.toggles.master.all_stop)+'</td></tr>';
   document.getElementById('k-swcap').textContent='As of '+DATA.built+' · change in GitHub › Actions › Towers switches, or ask Claude';
-  renderNews();
+  renderNews(); loadNotes();
   const d=DATA.days[market.day];
   document.getElementById('k-sigday').textContent=market.day?dateOf(market.day).toLocaleDateString('en-US',{weekday:'short',day:'numeric',month:'short'}):'';
   const box=document.getElementById('k-sig');

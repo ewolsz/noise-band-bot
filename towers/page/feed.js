@@ -7,6 +7,11 @@
    recorded day: the city opens on the latest one at its end, and Replay plays
    it back from the opening bell.
 
+   Until the page is fed live, the city's clock follows the real time in New York:
+   outside a replay the clock, the sky and the offices run on real Eastern time with
+   the latest recorded day on show. On a market day the city is paused from 9:00 AM
+   until that day's record arrives (about 4 PM), then it runs again.
+
    Three towers, five bots: QQQ (QQQ low, QQQ OG moderate, QQQ Trend high),
    SPY and IWM. A tower's figures are the sum of its bots.
 
@@ -42,6 +47,11 @@ const LABELS = {
   closing:    'CLOSING HOUR',
   after:      'DAY OVER',
   pre:        'PRE-MARKET',
+  night:      'NIGHT',
+  shut:       'MARKET CLOSED',
+  paused:     'PAUSED',
+  pausedWhy:  'market open · back after the close',
+  notIn:      "today's record not in yet",
   toOpen:     'to open',
   wxPlace:    'NYC',
   wxNone:     'NYC weather unavailable · tap to choose',
@@ -83,10 +93,29 @@ function clockStr(sec){
 const amPm = sec => ((SHIFT_START + sec) % 86400) < 43200 ? 'AM' : 'PM';
 const dateOf = key => { const [y, m, d] = key.split('-').map(Number); return new Date(y, m - 1, d); };
 
-/* Nothing here is live, so no day is "today": the clock always shows the recorded date. */
+/* Nothing here is live, so no recorded day is "today" to the renderer (TODAY stays empty). */
 const TODAY  = '';
 const LATEST = DATA.latest;
 const BOT    = Object.fromEntries(DATA.bots.map(b => [b.id, b]));
+
+/* ---- New York's real time ---- */
+const PAUSE_FROM = 9 * 3600, PAUSE_UNTIL = 17 * 3600, NIGHT_FROM = 20 * 3600, DAWN = 5 * 3600;
+const ET_FMT = new Intl.DateTimeFormat('en-US', { timeZone:'America/New_York', hourCycle:'h23', year:'numeric',
+  month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', second:'2-digit', weekday:'short' });
+const keyOfDate = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const dayNum = key => { const [y, m, d] = key.split('-').map(Number); return Math.round(Date.UTC(y, m - 1, d) / 864e5); };
+const isMarketDay = key => { const w = dateOf(key).getDay(); return w >= 1 && w <= 5 && !(DATA.closed || []).includes(key); };
+let _w = null, _wAt = -1e9;
+function wall(){
+  const t = performance.now();
+  if(_w && t - _wAt < 250) return _w;
+  const p = Object.fromEntries(ET_FMT.formatToParts(new Date()).map(x => [x.type, x.value]));
+  const key = p.year + '-' + p.month + '-' + p.day, sec = (+p.hour % 24) * 3600 + +p.minute * 60 + +p.second;
+  const mkt = isMarketDay(key), fresh = DATA.latest === key;
+  const waiting = mkt && !fresh && sec >= PAUSE_FROM;            // today's session has no record yet
+  _wAt = t;
+  return _w = { key, sec, mkt, fresh, waiting, paused: waiting && sec < PAUSE_UNTIL };
+}
 
 const units = DATA.towers.map(t => ({
   id:t.id.toLowerCase(), name:t.name, landmark:t.landmark,
@@ -101,7 +130,8 @@ const units = DATA.towers.map(t => ({
 
 const events = [];
 let simT = 0, speed = 1, acc = 0, dayEnd = 0, ended = true, watchDay = false;
-const market = { phase:'after', bell:null, replay:false, day:LATEST, jumped:false };
+let wallOn = true;                       // the clock follows real time (off while an older day is held on show)
+const market = { phase:'after', bell:null, replay:false, day:LATEST, jumped:false, paused:false };
 
 function note(u, txt, kind, at){
   const t = at == null ? simT : at;
@@ -220,6 +250,7 @@ function showEnd(){
   if(!ended) endDay();
   events.length = 0; market.bell = null; market.replay = false; acc = 0;
   market.jumped = true;                  // tells the renderer to rebuild its ticker from the logs
+  wallOn = market.day === DATA.latest;
 }
 /* Back to the opening bell of the day that is showing. */
 function replayDay(){
@@ -241,19 +272,94 @@ function goLive(){
 
 const HOUR_LABELS = ['9:30', '10', '11', '12', '1', '2', '3'];
 const HISTORY = { days:[], want:DATA.history.length, done:false, rush:false };
+let histCb = null;
 function buildHistory(onProgress){
+  histCb = onProgress;
   HISTORY.days = DATA.history.map(d => ({ key:d.key, total:d.total, events:d.events, good:d.good, units:d.units, hours:d.hours }));
   HISTORY.done = true; onProgress();
 }
 
+/* Outside a replay: set the city's clock from New York's real time. simT counts from 9:30 AM of the
+   day on show, so it simply runs on past that day's close, through the night and into the next date. */
+function wallTick(){
+  if(market.replay || !wallOn || !market.day){
+    if(market.paused){ market.paused = false; document.body.classList.remove('sc-paused'); }
+    return;
+  }
+  const w = wall();
+  const t = (dayNum(w.key) - dayNum(market.day)) * 86400 + (w.paused ? PAUSE_FROM : w.sec) - SHIFT_START;
+  simT = Math.max(t, dayEnd);
+  if(market.paused !== w.paused){ market.paused = w.paused; document.body.classList.toggle('sc-paused', w.paused); }
+  pollData(false);
+}
+/* The clock pill's text while the clock follows real time; '' hands it back to the renderer. */
+function cityLabel(){
+  if(market.replay || !wallOn || !market.day) return '';
+  const w = wall(), wide = innerWidth >= 700;
+  const d = dateOf(w.key).toLocaleDateString('en-US', { weekday:'short', month:'short', day:'numeric' });
+  if(w.paused) return d + ' · ' + LABELS.paused + (wide ? ' · ' + LABELS.pausedWhy : '');
+  const h = Math.floor(w.sec / 3600), m = Math.floor((w.sec % 3600) / 60);
+  const clock = (h % 12 || 12) + ':' + String(m).padStart(2, '0') + ' ' + (h < 12 ? 'AM' : 'PM') + ' ' + LABELS.tz;
+  const phase = w.sec >= NIGHT_FROM || w.sec < DAWN ? LABELS.night : !w.mkt ? LABELS.shut : w.sec < PAUSE_FROM ? LABELS.pre : LABELS.after;
+  let tail = '';
+  if(wide){
+    if(w.waiting) tail = ' · ' + LABELS.notIn;
+    else {                                                       // time to the next opening bell, when it is within a day
+      const base = dateOf(w.key);
+      for(let i = 0; i < 7; i++){
+        const dd = new Date(base); dd.setDate(base.getDate() + i);
+        const left = i * 86400 + SHIFT_START - w.sec;
+        if(left > 0 && isMarketDay(keyOfDate(dd))){
+          if(left < 86400) tail = ' · ' + Math.floor(left / 3600) + 'h ' + Math.floor((left % 3600) / 60) + 'm ' + LABELS.toOpen;
+          break;
+        }
+      }
+    }
+  }
+  return d + ' · ' + phase + ' · ' + clock + tail;
+}
+/* While today's record is awaited, look for a rebuilt data file every two minutes and take it in. */
+let lastPoll = -1e9;
+async function pollData(force){
+  const t = performance.now();
+  if(market.replay || t - lastPoll < (force ? 30000 : 120000)) return;
+  if(!force && !wall().waiting) return;
+  lastPoll = t;
+  try{
+    const r = await fetch('data.json', { cache:'no-store' });
+    if(!r.ok) return;
+    const d = await r.json();
+    if(d && d.days && d.towers && d.latest && (d.latest !== DATA.latest || d.built !== DATA.built) && !market.replay) applyData(d);
+  }catch(e){ /* no data file, or no network: keep what is showing */ }
+}
+function applyData(d){
+  DATA = d;
+  for(const k of Object.keys(BOT)) delete BOT[k];
+  for(const b of DATA.bots) BOT[b.id] = b;
+  for(const u of units){
+    const t = DATA.towers.find(x => x.id === u._tower);
+    if(t) u.target = Math.round(t.bots.reduce((a, b) => a + BOT[b].book, 0) * DATA.daily_loss_pct);
+  }
+  _w = null;
+  prepare(DATA.latest); market.day = DATA.latest;
+  showEnd();
+  market.bell = 'close';                                         // the day's result arrives with the closing bell
+  HISTORY.want = DATA.history.length;
+  if(histCb) buildHistory(histCb);
+  if(!deskEl.hidden) renderDesk();
+}
+document.addEventListener('visibilitychange', () => { if(!document.hidden) pollData(true); });
+
 function stepSim(realDt){
+  if(!market.replay){ wallTick(); return; }
+  if(market.paused){ market.paused = false; document.body.classList.remove('sc-paused'); }   // a replay runs even while paused
   const dt = Math.min(realDt, 0.1);
-  if(!(dt > 0) || !market.replay) return;
+  if(!(dt > 0)) return;
   acc += dt * RATE * speed;
   let n = 0;
   while(acc >= STEP && n < 600){
     advance(STEP); acc -= STEP; n++;
-    if(ended){ market.replay = false; acc = 0; break; }
+    if(ended){ market.replay = false; acc = 0; wallOn = market.day === DATA.latest; break; }
   }
   if(n >= 600) acc = 0;
 }

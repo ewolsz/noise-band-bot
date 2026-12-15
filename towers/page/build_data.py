@@ -19,6 +19,10 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 KEEP_DAYS = 20                      # days that can be replayed on the page
+# Full-day closures of the US stock market by the exchange's standing holiday rules. Used only by the
+# page to decide when to pause; the bot itself asks Alpaca's calendar. Extend before the end of 2027.
+CLOSED = ["2026-12-25", "2027-01-01", "2027-01-18", "2027-02-15", "2027-03-26", "2027-05-31",
+          "2027-06-18", "2027-07-05", "2027-09-06", "2027-11-25", "2027-12-24"]
 LANDMARKS = {"QQQ": "one-wtc", "SPY": "empire-state", "IWM": "transamerica"}
 
 
@@ -156,7 +160,7 @@ def build(repo: Path) -> dict:
             "verdict_at": rule["pass_mark"]["first_verdict_at_trades_per_bot"],
             "daily_loss_pct": rule["settings"]["daily_loss_pct"],
             "max_hold": rule["settings"]["max_hold_seconds"],
-            "towers": towers, "bots": stats, "toggles": toggles, "news_flags": news_flags,
+            "towers": towers, "bots": stats, "toggles": toggles, "news_flags": news_flags, "closed": CLOSED,
             "days": out_days, "history": history}
 
 
