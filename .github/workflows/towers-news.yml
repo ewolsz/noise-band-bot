@@ -1,0 +1,76 @@
+name: Towers news
+
+# Logs the day's posts from the X accounts Evan approved: once a day, after the
+# towers wrap up. Shown and logged only. The trading job never reads it, and this
+# workflow cannot delay it (separate workflow, separate queue).
+#
+# It starts whenever a "Towers session" job ends, looks at the clock, and does
+# nothing unless the trading day is over and today is not logged yet. The timer
+# below is only a backup. Only post IDs, times, accounts and topic flags are
+# saved; the words of a post are never written to this public repository.
+#
+# By hand: Actions > Towers news > Run workflow.
+on:
+  workflow_run:
+    workflows: ["Towers session"]
+    types: [completed]
+  schedule:
+    - cron: "50 20,21 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      do:
+        description: "auto = log today if the towers have wrapped up. test = check the key (reads 10 posts). day = log the day given below."
+        type: choice
+        default: auto
+        options:
+          - auto
+          - test
+          - day
+      day:
+        description: "For do = day: the date as YYYY-MM-DD (X reaches back 7 days). Empty = today."
+        type: string
+        required: false
+
+concurrency:
+  group: towers-news
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  news:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Self-check
+        run: python3 -m unittest discover -s tests -p "test_news.py"
+      - name: News
+        env:
+          X_BEARER_TOKEN: ${{ secrets.X_BEARER_TOKEN }}
+          DO: ${{ github.event_name == 'workflow_dispatch' && inputs.do || 'auto' }}
+          DAY: ${{ github.event_name == 'workflow_dispatch' && inputs.day || '' }}
+        run: |
+          case "$DO" in
+            test) python3 towers/news.py test ;;
+            day)  python3 towers/news.py day "$DAY" ;;
+            *)    python3 towers/news.py auto ;;
+          esac
+      - name: Save the news log
+        if: always()
+        run: |
+          git config user.name "towers-bot"
+          git config user.email "towers-bot@users.noreply.github.com"
+          git add towers/vault/news
+          if ! git diff --cached --quiet; then
+            git commit -m "News log: $(TZ=America/New_York date '+%Y-%m-%d %H:%M') New York"
+            for n in 1 2 3 4 5; do
+              if git pull --rebase origin main && git push origin HEAD:main; then
+                break
+              fi
+              sleep $((n * 7))
+            done
+          fi

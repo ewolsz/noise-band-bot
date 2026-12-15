@@ -1,0 +1,23 @@
+{
+  "note": "News log from X for the Scalp City towers. Shown and logged only; it never affects a trade. Accounts approved by Evan on 12 December 2026. Prices are X's pay-per-use prices as checked on 15 December 2026; the ledger is this job's own count, X's console is the bill.",
+  "accounts": [
+    "Benzinga", "BreakoutStocks", "bespokeinvest", "WSJmarkets", "IBDinvestors",
+    "CNBC", "federalreserve", "DeItaone", "PeterLBrandt", "JamieSaettele",
+    "KobeissiLetter", "Barchart", "business"
+  ],
+  "exclude": ["retweet", "reply"],
+  "day_start": "09:00",
+  "day_end": "15:25",
+  "window_minutes": 60,
+  "daily_cap_usd": 2.0,
+  "price_post_usd": 0.005,
+  "price_user_usd": 0.010,
+  "watch": {
+    "QQQ": "\\bQQQ\\b|nasdaq",
+    "SPY": "\\bSPY\\b|\\bSPX\\b|S&P ?500|\\bS&P\\b",
+    "IWM": "\\bIWM\\b|russell 2000|small[- ]caps?",
+    "FED": "\\bfed\\b|\\bfomc\\b|powell|federal reserve|rate cuts?\\b|rate hikes?\\b",
+    "DATA": "\\bCPI\\b|\\bPPI\\b|\\bPCE\\b|\\bGDP\\b|payrolls|jobless|\\bISM\\b|retail sales|inflation",
+    "TRADE": "tariffs?\\b"
+  }
+}
