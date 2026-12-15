@@ -20,7 +20,7 @@ def route(r):
 
 def look(pg):
     g = lambda s: pg.evaluate("s=>{const e=document.querySelector(s);return e?e.innerText:null}", s)
-    return {"clock": g("#mktclock"), "vault": [g("#vaultlabel"), g("#vaulttotal")], "paused_class": pg.evaluate("document.body.classList.contains('sc-paused')"), "replay": g("#replaybtn")}
+    return {"clock": g("#mktclock"), "vault": [g("#vaultlabel"), g("#vaulttotal")], "paused_class": pg.evaluate("document.body.classList.contains('sc-paused')"), "replay": g("#replaybtn"), "wx": g("#wx"), "speed_hidden": pg.evaluate("document.getElementById('speedbtn').hidden")}
 
 def case(name, page_dir, now, w=1280, h=800, after=None, shot=None):
     errs = []
