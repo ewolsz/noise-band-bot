@@ -10,7 +10,7 @@
       "daily_loss_limit": true,
       "trend_filter": true,
       "trailing_stops": true,
-      "chop_filter": false,
+      "chop_filter": true,
       "profit_lock": true
     },
     "SPY": {
