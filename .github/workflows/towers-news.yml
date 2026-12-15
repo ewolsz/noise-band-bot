@@ -15,7 +15,10 @@ on:
     workflows: ["Towers session"]
     types: [completed]
   schedule:
-    - cron: "50 20,21 * * 1-5"
+    # Backup only. GitHub's timer is often late, so there are several chances;
+    # every run after the first does nothing. (UTC; after the close all year.)
+    - cron: "35,50 19,20,21 * * 1-5"
+    - cron: "50 22 * * 1-5"
   workflow_dispatch:
     inputs:
       do:
