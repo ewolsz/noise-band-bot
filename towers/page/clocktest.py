@@ -93,6 +93,16 @@ def sw(pg, out, d, fail=None):
         pg.click('#k-switches button[data-t="ALL"][data-k="all_stop"]'); pg.wait_for_timeout(300)
         out["ask_allstop"] = q("#k-swask")
         pg.click("#k-swask button:not(.go)"); pg.wait_for_timeout(200)
+        pg.click('#k-switches button[data-t="IWM"][data-k="chop_filter"]'); pg.wait_for_timeout(300)
+        out["retap_within_4min"] = q("#k-swmsg")
+        pg.clock.set_fixed_time("2026-12-15T15:05:00Z")          # five minutes later
+        pg.click('#k-switches button[data-t="IWM"][data-k="chop_filter"]'); pg.wait_for_timeout(300)
+        out["retap_later_ask"] = q("#k-swask")
+        pg.click("#k-swask button.go"); pg.wait_for_timeout(600)
+        out["calls_after_back_on"] = pg.evaluate("window.__calls.map(c=>c[2].text)")
+        out["chip_back_on"] = pg.evaluate("document.querySelector('#k-switches button[data-t=\"IWM\"][data-k=\"chop_filter\"]').innerText")
+        pg.click('#k-switches button[data-t="ALL"][data-k="all_stop"]'); pg.wait_for_timeout(300)
+        pg.click("#k-swask button:not(.go)"); pg.wait_for_timeout(200)
         out["after_cancel"] = q("#k-swask")
 
 which = sys.argv[1] if len(sys.argv) > 1 else "all"

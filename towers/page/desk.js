@@ -46,13 +46,20 @@ function swMsg(text, withForm){
   }
   el.hidden=false;
 }
-function swChip(tower, key, on){
+function swChip(tower, key, built){
   const id=tower+'.'+key, sent=SENT[id];
-  const cls=sent?'k-wait':on?'k-on':'k-off', label=sent?'SENT → '+(sent.want?'ON':'OFF'):on?'ON':'OFF';
-  return '<button type="button" class="'+cls+'" data-t="'+tower+'" data-k="'+key+'" data-on="'+(on?1:0)+'" aria-label="'+(SW_WORDS[key]||key)+(tower==='ALL'?'':' '+tower)+' is '+(on?'on':'off')+'. Tap to change.">'+label+'</button>';
+  const on=sent?sent.want:built;                 // what the switch is now, as far as the page knows
+  const cls=sent?'k-wait':on?'k-on':'k-off', label=sent?'SENT → '+(on?'ON':'OFF'):on?'ON':'OFF';
+  return '<button type="button" class="'+cls+'" data-t="'+tower+'" data-k="'+key+'" data-on="'+(on?1:0)+'" data-built="'+(built?1:0)+'" aria-label="'+(SW_WORDS[key]||key)+(tower==='ALL'?'':' '+tower)+' is '+(on?'on':'off')+(sent?' (sent)':'')+'. Tap to change.">'+label+'</button>';
 }
 function askSwitch(tower, key, on){
   const box=document.getElementById('k-swask');
+  const sent=SENT[tower+'.'+key];
+  if(sent && Date.now()-sent.at<4*60e3){
+    swAsk=null; box.hidden=true;
+    swMsg('A change to this switch was sent at '+new Date(sent.at).toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'})+' ET and is still on its way. Wait for the message (up to 4 minutes), then tap again if needed.', false);
+    return;
+  }
   if(!MCP){
     swAsk=null; box.hidden=true;
     swMsg(mcpTried && window.claude ? 'Changing switches from the page isn\'t available in this view.' : 'Changing switches works when the page is open in Claude.', true);
@@ -80,7 +87,9 @@ async function sendSwitch(){
   swBusy=true; box.querySelectorAll('button').forEach(b=>b.disabled=true);
   try{
     await MCP.callTool(SWITCH_SERVER, 'fire_trigger', {trigger_id:SWITCH_TASK, text:'SWITCH '+tower+' '+key+' '+(want?'on':'off')});
-    SENT[tower+'.'+key]={want, at:Date.now(), built:DATA.built}; saveSent();
+    const id=tower+'.'+key, b=document.querySelector('#k-switches button[data-t="'+tower+'"][data-k="'+key+'"]');
+    if(b && (b.dataset.built==='1')===want) delete SENT[id]; else SENT[id]={want, at:Date.now(), built:DATA.built};
+    saveSent();
     swAsk=null; box.hidden=true;
     renderSwitches();
     swMsg('Sent '+swNow()+' ET. It takes about 2 to 4 minutes; you get a message when it is done or if it fails.', false);
