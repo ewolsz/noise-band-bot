@@ -22,7 +22,17 @@ def look(pg):
     g = lambda s: pg.evaluate("s=>{const e=document.querySelector(s);return e?e.innerText:null}", s)
     return {"clock": g("#mktclock"), "vault": [g("#vaultlabel"), g("#vaulttotal")], "paused_class": pg.evaluate("document.body.classList.contains('sc-paused')"), "replay": g("#replaybtn"), "wx": g("#wx"), "speed_hidden": pg.evaluate("document.getElementById('speedbtn').hidden")}
 
-def case(name, page_dir, now, w=1280, h=800, after=None, shot=None):
+STUB = """
+window.__calls = [];
+window.claude = { use: async (n) => n !== 'mcp' ? null : {
+  callTool: async (server, tool, input) => {
+    window.__calls.push([server, tool, input]);
+    if (window.__fail) { const e = new Error('x'); e.code = window.__fail; throw e; }
+    return { payload: { ok: true } };
+  } } };
+"""
+
+def case(name, page_dir, now, w=1280, h=800, after=None, shot=None, stub=False):
     errs = []
     with sync_playwright() as p:
         b = p.chromium.launch(args=["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"])
@@ -30,6 +40,7 @@ def case(name, page_dir, now, w=1280, h=800, after=None, shot=None):
         pg.on("pageerror", lambda e: errs.append(str(e)[:200]))
         pg.on("console", lambda m: errs.append(m.text[:200]) if m.type == "error" and "net::" not in m.text else None)
         pg.route("**/*", route); pg.clock.set_fixed_time(now)
+        if stub: pg.add_init_script(STUB)
         pg.goto(f"http://127.0.0.1:{serve(page_dir)}/index.html", wait_until="domcontentloaded")
         pg.wait_for_function("window.__cityUp===true", timeout=120000); pg.wait_for_timeout(2500)
         out = {"first": look(pg)}
@@ -62,6 +73,28 @@ def notes(pg, out, d):
     out["note_links"] = pg.evaluate("[...document.querySelectorAll('#k-notes a')].map(a=>a.href)")
     pg.evaluate("document.querySelector('#k-notes').scrollIntoView()"); pg.wait_for_timeout(200)
 
+def sw(pg, out, d, fail=None):
+    q = lambda s: pg.evaluate("s=>{const e=document.querySelector(s);return e&&!e.hidden?e.innerText:null}", s)
+    pg.click("#deskbtn"); pg.wait_for_timeout(600)
+    if fail: pg.evaluate(f"window.__fail={fail!r}")
+    pg.click('#k-switches button[data-t="IWM"][data-k="chop_filter"]'); pg.wait_for_timeout(300)
+    out["ask"] = q("#k-swask"); out["msg_before"] = q("#k-swmsg")
+    if q("#k-swask"):
+        pg.click("#k-swask button.go"); pg.wait_for_timeout(600)
+    out["calls"] = pg.evaluate("window.__calls||null")
+    out["chip"] = pg.evaluate("document.querySelector('#k-switches button[data-t=\"IWM\"][data-k=\"chop_filter\"]').innerText")
+    out["msg"] = q("#k-swmsg"); out["link"] = pg.evaluate("[...document.querySelectorAll('#k-swmsg a')].map(a=>a.href)")
+    out["cap"] = q("#k-swcap")
+    pg.evaluate("document.querySelector('#k-switches').scrollIntoView()"); pg.wait_for_timeout(200)
+    if not fail and out["calls"] is not None:       # the sent mark survives a reload of the same build
+        pg.reload(wait_until="domcontentloaded"); pg.wait_for_function("window.__cityUp===true", timeout=120000); pg.wait_for_timeout(2000)
+        pg.click("#deskbtn"); pg.wait_for_timeout(500)
+        out["chip_after_reload"] = pg.evaluate("document.querySelector('#k-switches button[data-t=\"IWM\"][data-k=\"chop_filter\"]').innerText")
+        pg.click('#k-switches button[data-t="ALL"][data-k="all_stop"]'); pg.wait_for_timeout(300)
+        out["ask_allstop"] = q("#k-swask")
+        pg.click("#k-swask button:not(.go)"); pg.wait_for_timeout(200)
+        out["after_cancel"] = q("#k-swask")
+
 which = sys.argv[1] if len(sys.argv) > 1 else "all"
 real, test = HERE / "out", HERE / "test"
 C = {
@@ -76,6 +109,11 @@ C = {
  "phonep":   lambda: case("K phone paused", real, "2026-12-15T15:30:00Z", w=390, h=844),
  "notes":    lambda: case("L notes card (made-up notes)", test, "2026-12-16T02:40:00Z", after=notes, shot="s-notes.png"),
  "notesph":  lambda: case("M notes card phone", test, "2026-12-16T02:40:00Z", w=390, h=844, after=notes, shot="s-notes-phone.png"),
+ "swnull":   lambda: case("S1 switch, no connector (plain browser)", real, "2026-12-15T15:00:00Z", after=sw, shot="s-sw-null.png"),
+ "swok":     lambda: case("S2 switch, connector stand-in", real, "2026-12-15T15:00:00Z", after=sw, stub=True, shot="s-sw-ok.png"),
+ "swphone":  lambda: case("S3 switch on phone", real, "2026-12-15T15:00:00Z", w=390, h=844, after=sw, stub=True, shot="s-sw-phone.png"),
+ "swappr":   lambda: case("S4 switch, approval needed", real, "2026-12-15T15:00:00Z", after=lambda pg,o,d: sw(pg,o,d,"approval_required"), stub=True),
+ "swvague":  lambda: case("S5 switch, no clear answer", real, "2026-12-15T15:00:00Z", after=lambda pg,o,d: sw(pg,o,d,"upstream_error"), stub=True),
  "holiday":  lambda: case("N Fri Dec 25 11AM (closed)", real, "2026-12-25T16:00:00Z"),
 }
 for k in (C if which == "all" else which.split(",")):

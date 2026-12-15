@@ -9,6 +9,107 @@ const kCls=n=>n==null||n===0?'':n>0?'up':'down';
 const SWITCH_NAMES=[['auto_trading','Auto trading'],['stop_loss','Stop loss'],['daily_loss_limit','Daily loss limit'],['trend_filter','Trend filter'],['trailing_stops','Trailing stops'],['chop_filter','Chop filter'],['profit_lock','Profit lock']];
 const kChip=on=>'<span class="'+(on?'k-on':'k-off')+'">'+(on?'ON':'OFF')+'</span>';
 
+/* ---- Changing a switch from the page ----
+   The page cannot reach GitHub. It starts Evan's own scheduled task "Towers switch" through his
+   Claude Code Remote connector (with his consent, as him), and that task runs the GitHub form
+   "Towers switches". The switch states shown are as of the last page build; a change made here
+   shows as SENT until the next build, and the task sends Evan a message when it is done. */
+const SWITCH_TASK='trig_01BhUQq7dw1tTk53VAmd3LCj', SWITCH_SERVER='Claude Code Remote';
+const SWITCH_FORM='https://github.com/ewolsz/noise-band-bot/actions/workflows/towers-switches.yml';
+const SW_WORDS={auto_trading:'auto trading',stop_loss:'stop loss',daily_loss_limit:'daily loss limit',trend_filter:'trend filter',trailing_stops:'trailing stops',chop_filter:'chop filter',profit_lock:'profit lock',watch_only:'watch only',all_stop:'all-stop'};
+let MCP=null, mcpTried=false, swBusy=false, swAsk=null;
+const SENT_KEY='sc-switch-sent';
+let SENT={};                                   // "TOWER.switch" -> {want, at, built}: changes sent since the last build
+try{ const o=JSON.parse(localStorage.getItem(SENT_KEY)||'{}'); if(o && typeof o==='object') SENT=o; }catch(e){ SENT={}; }
+function saveSent(){ try{ localStorage.setItem(SENT_KEY, JSON.stringify(SENT)); }catch(e){} }
+function pruneSent(){                          // a sent change is settled once a newer build is on show, or after 2 hours
+  const now=Date.now(); let n=0;
+  for(const [k,v] of Object.entries(SENT)) if(!v || v.built!==DATA.built || now-v.at>2*3600e3){ delete SENT[k]; n++; }
+  if(n) saveSent();
+}
+function getMcp(){
+  if(mcpTried) return;
+  mcpTried=true;
+  try{
+    if(window.claude && typeof window.claude.use==='function')
+      window.claude.use('mcp').then(m=>{ MCP=m||null; }, ()=>{ MCP=null; });
+  }catch(e){ MCP=null; }
+}
+getMcp();
+function swNow(){ return new Date().toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'}); }
+function swMsg(text, withForm){
+  const el=document.getElementById('k-swmsg');
+  el.textContent=text;
+  if(withForm){
+    const a=document.createElement('a'); a.href=SWITCH_FORM; a.target='_blank'; a.rel='noopener'; a.textContent='Change it in GitHub ↗';
+    el.append(' · ', a);
+  }
+  el.hidden=false;
+}
+function swChip(tower, key, on){
+  const id=tower+'.'+key, sent=SENT[id];
+  const cls=sent?'k-wait':on?'k-on':'k-off', label=sent?'SENT → '+(sent.want?'ON':'OFF'):on?'ON':'OFF';
+  return '<button type="button" class="'+cls+'" data-t="'+tower+'" data-k="'+key+'" data-on="'+(on?1:0)+'" aria-label="'+(SW_WORDS[key]||key)+(tower==='ALL'?'':' '+tower)+' is '+(on?'on':'off')+'. Tap to change.">'+label+'</button>';
+}
+function askSwitch(tower, key, on){
+  const box=document.getElementById('k-swask');
+  if(!MCP){
+    swAsk=null; box.hidden=true;
+    swMsg(mcpTried && window.claude ? 'Changing switches from the page isn\'t available in this view.' : 'Changing switches works when the page is open in Claude.', true);
+    return;
+  }
+  swAsk={tower, key, want:!on};
+  const what=(tower==='ALL'?'':tower+' ')+(SW_WORDS[key]||key);
+  box.innerHTML='';
+  const q=document.createElement('span');
+  q.append('Turn ', Object.assign(document.createElement('b'),{textContent:what}), ' '+(on?'OFF':'ON')+'?');
+  const go=Object.assign(document.createElement('button'),{type:'button',className:'go',textContent:on?'Turn off':'Turn on'});
+  const no=Object.assign(document.createElement('button'),{type:'button',textContent:'Cancel'});
+  go.addEventListener('click',()=>sendSwitch());
+  no.addEventListener('click',()=>{ swAsk=null; box.hidden=true; });
+  box.append(q, go, no);
+  if(key==='all_stop' && on===false){
+    const w=document.createElement('span'); w.textContent='All-stop sells every tower option and ends the day.'; w.style.flexBasis='100%'; box.append(w);
+  }
+  box.hidden=false;
+  document.getElementById('k-swmsg').hidden=true;
+}
+async function sendSwitch(){
+  if(!swAsk || swBusy || !MCP) return;
+  const {tower, key, want}=swAsk, box=document.getElementById('k-swask');
+  swBusy=true; box.querySelectorAll('button').forEach(b=>b.disabled=true);
+  try{
+    await MCP.callTool(SWITCH_SERVER, 'fire_trigger', {trigger_id:SWITCH_TASK, text:'SWITCH '+tower+' '+key+' '+(want?'on':'off')});
+    SENT[tower+'.'+key]={want, at:Date.now(), built:DATA.built}; saveSent();
+    swAsk=null; box.hidden=true;
+    renderSwitches();
+    swMsg('Sent '+swNow()+' ET. It takes about 2 to 4 minutes; you get a message when it is done or if it fails.', false);
+  }catch(e){
+    const c=(e && e.code)||'';
+    box.querySelectorAll('button').forEach(b=>b.disabled=false);
+    if(c==='approval_required') swMsg('Not sent: it needs your approval in Claude. Tap the button again to be asked.', false);
+    else if(c==='needs_reauth') swMsg('Not sent: reconnect Claude Code Remote in claude.ai Settings › Connectors.', true);
+    else if(c==='server_not_connected' || c==='selection_required') swMsg('Not sent: Claude Code Remote isn\'t connected for you — check claude.ai Settings › Connectors.', true);
+    else if(c==='not_in_manifest' || c==='blocked_by_policy' || c==='not_granted' || c==='capability_disabled' || c==='capability_removed' || c==='held_export')
+      swMsg('Not sent: this page isn\'t allowed to start the task in this view.', true);
+    else if(c==='tool_error') swMsg('Not sent: the task refused to start.', true);
+    else { box.hidden=true; swAsk=null; swMsg('No clear answer, so it may or may not have started. Wait for a message (about 4 minutes) before trying again.', true); }
+  }finally{ swBusy=false; }
+}
+function renderSwitches(){
+  pruneSent();
+  const T=DATA.toggles.towers, names=Object.keys(T);
+  document.getElementById('k-switches').innerHTML='<tr><th>Switch</th>'+names.map(t=>'<th>'+kEsc(t)+'</th>').join('')+'</tr>'+
+    SWITCH_NAMES.map(([k,l])=>'<tr><td>'+l+'</td>'+names.map(t=>'<td>'+swChip(t,k,T[t][k]!==false)+'</td>').join('')+'</tr>').join('')+
+    '<tr class="sep"><td>Watch only</td><td colspan="'+names.length+'">'+swChip('ALL','watch_only',!!DATA.toggles.master.watch_only)+'</td></tr>'+
+    '<tr><td>All stop</td><td colspan="'+names.length+'">'+swChip('ALL','all_stop',!!DATA.toggles.master.all_stop)+'</td></tr>';
+  document.getElementById('k-swcap').textContent='Shown as of '+DATA.built+' · tap one to change it · a strategy switch changed mid-test splits the test data';
+}
+document.getElementById('k-switches').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-k]'); if(!b) return;
+  askSwitch(b.dataset.t, b.dataset.k, b.dataset.on==='1');
+});
+
 function drawRiskChart(){
   const cv=document.getElementById('k-chart'), ctx=cv.getContext('2d'), W=cv.width, H=300;
   const css=getComputedStyle(document.documentElement), v=n=>css.getPropertyValue(n).trim();
@@ -115,12 +216,7 @@ function renderDesk(){
   document.getElementById('k-bots').innerHTML=head+rows;
   const least=Math.min(...DATA.bots.map(b=>b.trades));
   document.getElementById('k-botcap').textContent='Verdict at '+DATA.verdict_at+' trades a bot · fewest so far '+least+' · paper fills';
-  const T=DATA.toggles.towers, names=Object.keys(T);
-  document.getElementById('k-switches').innerHTML='<tr><th>Switch</th>'+names.map(t=>'<th>'+kEsc(t)+'</th>').join('')+'</tr>'+
-    SWITCH_NAMES.map(([k,l])=>'<tr><td>'+l+'</td>'+names.map(t=>'<td>'+kChip(T[t][k]!==false)+'</td>').join('')+'</tr>').join('')+
-    '<tr class="sep"><td>Watch only</td><td colspan="'+names.length+'">'+kChip(!!DATA.toggles.master.watch_only)+'</td></tr>'+
-    '<tr><td>All stop</td><td colspan="'+names.length+'">'+kChip(!!DATA.toggles.master.all_stop)+'</td></tr>';
-  document.getElementById('k-swcap').textContent='As of '+DATA.built+' · change in GitHub › Actions › Towers switches, or ask Claude';
+  renderSwitches();
   renderNews(); loadNotes();
   const d=DATA.days[market.day];
   document.getElementById('k-sigday').textContent=market.day?dateOf(market.day).toLocaleDateString('en-US',{weekday:'short',day:'numeric',month:'short'}):'';

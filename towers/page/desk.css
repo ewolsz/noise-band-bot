@@ -17,6 +17,16 @@
 .k-sw td{padding:5px 8px;text-align:center;border-bottom:1px solid var(--edge)}
 .k-sw th:first-child,.k-sw td:first-child{text-align:left}
 .k-on,.k-off{display:inline-block;min-width:38px;border-radius:999px;padding:1px 8px;font-size:10px;letter-spacing:.08em;border:1px solid}
+button.k-on,button.k-off{font-family:var(--mono);background:none;cursor:pointer;min-height:24px;padding:2px 10px}
+button.k-on:hover,button.k-off:hover{border-style:solid;border-color:var(--ink)}
+.k-wait{color:var(--gold);border-color:var(--gold);border-style:dotted}
+.k-ask,.k-swmsg{font-family:var(--mono);font-size:11px;margin-top:10px;line-height:1.5}
+.k-ask{display:flex;flex-wrap:wrap;align-items:center;gap:8px;border:1px solid var(--edge-hot);border-radius:8px;padding:8px 10px}
+.k-ask[hidden],.k-swmsg[hidden]{display:none}
+.k-ask b{font-weight:600}
+.k-ask button{font-family:var(--mono);font-size:11px;letter-spacing:.06em;border-radius:6px;padding:5px 12px;cursor:pointer;border:1px solid var(--edge-hot);background:none;color:var(--ink)}
+.k-ask button.go{border-color:var(--ink)}
+.k-swmsg a{color:var(--ink);text-decoration:underline;text-underline-offset:2px}
 .k-on{color:var(--call-ink,var(--call));border-color:var(--call)}
 .k-off{color:var(--dim);border-color:var(--edge-hot);border-style:dashed}
 .k-flags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
