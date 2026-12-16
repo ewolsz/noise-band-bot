@@ -132,5 +132,72 @@
    "IWM": 261.08
   },
   "note": ""
+ },
+ {
+  "key": "2026-12-16",
+  "rule": "towers_v1",
+  "watch_only": false,
+  "total": 0.0,
+  "events": 0,
+  "good": 0,
+  "units": [
+   {
+    "id": "qqq",
+    "value": 0.0,
+    "events": 0,
+    "good": 0
+   },
+   {
+    "id": "qqq-og",
+    "value": 0.0,
+    "events": 0,
+    "good": 0
+   },
+   {
+    "id": "qqq-trend",
+    "value": 0.0,
+    "events": 0,
+    "good": 0
+   },
+   {
+    "id": "spy",
+    "value": 0.0,
+    "events": 0,
+    "good": 0
+   },
+   {
+    "id": "iwm",
+    "value": 0.0,
+    "events": 0,
+    "good": 0
+   }
+  ],
+  "hours": [
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0
+  ],
+  "books": {
+   "qqq": 9507.0,
+   "qqq-og": 9530.0,
+   "qqq-trend": 9527.0,
+   "spy": 10000.0,
+   "iwm": 9884.0
+  },
+  "signals": {
+   "watch": 0,
+   "skip": 95,
+   "all": 95
+  },
+  "levels": {
+   "QQQ": 634.91,
+   "SPY": 691.48,
+   "IWM": 257.01
+  },
+  "note": ""
  }
 ]
