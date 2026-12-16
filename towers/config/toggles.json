@@ -10,7 +10,7 @@
       "daily_loss_limit": true,
       "trend_filter": true,
       "trailing_stops": true,
-      "chop_filter": true,
+      "chop_filter": false,
       "profit_lock": true
     },
     "SPY": {
@@ -19,7 +19,7 @@
       "daily_loss_limit": true,
       "trend_filter": true,
       "trailing_stops": true,
-      "chop_filter": true,
+      "chop_filter": false,
       "profit_lock": true
     },
     "IWM": {
@@ -28,8 +28,13 @@
       "daily_loss_limit": true,
       "trend_filter": true,
       "trailing_stops": true,
-      "chop_filter": true,
+      "chop_filter": false,
       "profit_lock": true
+    }
+  },
+  "bots": {
+    "qqq-trend": {
+      "chop_filter": true
     }
   }
 }

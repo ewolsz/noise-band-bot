@@ -130,7 +130,9 @@ function renderSwitches(){
     SWITCH_NAMES.map(([k,l])=>'<tr><td>'+l+'</td>'+names.map(t=>'<td>'+swChip(t,k,T[t][k]!==false)+'</td>').join('')+'</tr>').join('')+
     '<tr class="sep"><td>Watch only</td><td colspan="'+names.length+'">'+swChip('ALL','watch_only',!!DATA.toggles.master.watch_only)+'</td></tr>'+
     '<tr><td>All stop</td><td colspan="'+names.length+'">'+swChip('ALL','all_stop',!!DATA.toggles.master.all_stop)+'</td></tr>';
-  document.getElementById('k-swcap').textContent='As of '+DATA.built+' · tap one to change it · a strategy switch changed mid-test splits the test data';
+  const own=Object.entries(DATA.toggles.bots||{}).map(([id,o])=>((BOT[id]&&BOT[id].name)||id)+' keeps its own '+
+    Object.entries(o).map(([k,v])=>(SW_WORDS[k]||k)+' '+(v?'ON':'OFF')).join(', ')).join(' · ');
+  document.getElementById('k-swcap').textContent='As of '+DATA.built+(own?' · '+own:'')+' · tap one to change it · a strategy switch changed mid-test splits the test data';
   if(swNote){ swMsg(swNote.text, swNote.form); swNote=null; }
 }
 document.getElementById('k-switches').addEventListener('click',e=>{

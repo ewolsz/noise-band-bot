@@ -466,6 +466,31 @@ class SessionTests(unittest.TestCase):
         reasons = {s["reason"] for s in h.signals()}
         self.assertTrue(reasons & {"chop filter", "trend filter"}, reasons)
 
+    def test_one_bot_keeps_its_own_chop_filter(self):
+        """Chop filter off for the towers, kept on for QQQ Trend alone (Evan, 16 December).
+        The chop test is forced to hit, so only bots with the filter off can buy."""
+        h = Harness(TB.at(MON, "09:20"))
+        self.addCleanup(h.close)
+        for t in ("QQQ", "SPY", "IWM"):
+            h.set(t, "chop_filter", "off")
+            h.set(t, "trend_filter", "off")
+        d = json.loads(h.toggles.read_text())
+        d["bots"] = {"qqq-trend": {"chop_filter": True}}
+        h.toggles.write_text(json.dumps(d))
+        real = R.is_chop
+        R.is_chop = lambda *a, **k: True
+        self.addCleanup(setattr, R, "is_chop", real)
+        h.jobs()
+        rows = h.trades()
+        bots = {r["bot"] for r in rows}
+        self.assertNotIn("qqq-trend", bots)
+        self.assertTrue({"qqq", "qqq-og"} <= bots, bots)
+        self.assertTrue({"spy", "iwm"} & bots, bots)
+        skips = [x for x in h.signals() if x["bot"] == "qqq-trend"]
+        self.assertTrue(skips and all(x["action"] == "skip" and x["reason"] == "chop filter" for x in skips))
+        self.assertFalse(any(x["reason"] == "chop filter" for x in h.signals() if x["bot"] != "qqq-trend"))
+        self.assertTrue(all(json.loads(r["toggles"])["chop_filter"] is False for r in rows))
+
     def test_all_stop_sells_and_ends_the_day(self):
         h = Harness(TB.at(MON, "09:20"))
         self.addCleanup(h.close)

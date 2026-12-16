@@ -341,8 +341,12 @@ class Engine:
         except Exception as e:                       # keep the last good copy
             print(f"[toggles not refreshed: {e}]", flush=True)
 
-    def tg(self, symbol: str) -> dict:
-        return self.toggles["towers"].get(symbol, {})
+    def tg(self, symbol: str, bot: str = None) -> dict:
+        """A tower's switches, with any setting kept for one bot (toggles.json "bots") on top."""
+        base = dict(self.toggles["towers"].get(symbol, {}))
+        if bot:
+            base.update((self.toggles.get("bots") or {}).get(bot, {}))
+        return base
 
     def watch_only(self) -> bool:
         return bool(self.toggles["master"].get("watch_only"))
@@ -538,15 +542,22 @@ class Engine:
             base = {"day": today, "time": self.now().strftime("%H:%M:%S"), "rule": self.rule["rule"],
                     "tower": sym, "direction": "up" if d > 0 else "down", "score": sc,
                     "underlying": f"{price:.2f}", "level": f"{t.read['level']:.2f}"}
+            # The filters are the tower's; whether each one applies is each bot's own switch.
+            chop_hit = R.is_chop(t.bars, t.read, i, t.avg_open_range, S)
+            trend_hit = R.trend_5m(t.bars, i) != d
+
+            def gate(btg):
+                if btg.get("chop_filter", True) and chop_hit:
+                    return "chop filter"
+                if btg.get("trend_filter", True) and trend_hit:
+                    return "trend filter"
+                if band is None:
+                    return f"score below {S['skip_below_score']}"
+                return None
+            gates = {b.id: gate(self.tg(sym, b.id)) for b, _ in wanted}
             reason = None
-            if tg.get("chop_filter", True) and R.is_chop(t.bars, t.read, i, t.avg_open_range, S):
-                reason = "chop filter"
-            elif tg.get("trend_filter", True) and R.trend_5m(t.bars, i) != d:
-                reason = "trend filter"
-            elif band is None:
-                reason = f"score below {S['skip_below_score']}"
             con = bid = ask = None
-            if not reason:
+            if any(g is None for g in gates.values()):
                 con = self.contract_for(t, today, d, price)
                 if not con:
                     reason = "no same-day contract"
@@ -559,6 +570,7 @@ class Engine:
                     if not ask or not bid or (ask - bid) / mid > S["max_spread_pct"]:
                         reason = "quote missing or spread too wide"
             for b, etype in wanted:
+                tg = self.tg(sym, b.id)
                 row = dict(base, bot=b.id, entry_type=etype)
                 limit = S["daily_loss_pct"] * b.book
                 room = limit + b.day_pnl if tg.get("daily_loss_limit", True) else float("inf")
@@ -569,8 +581,9 @@ class Engine:
                         append_csv(self.vault / "signals.csv", SIGNAL_FIELDS,
                                    dict(row, action="skip", reason="daily loss limit"))
                     continue
-                if reason:
-                    append_csv(self.vault / "signals.csv", SIGNAL_FIELDS, dict(row, action="skip", reason=reason))
+                why_not = gates[b.id] or reason
+                if why_not:
+                    append_csv(self.vault / "signals.csv", SIGNAL_FIELDS, dict(row, action="skip", reason=why_not))
                     continue
                 budget = min(b.risk_pct * b.book, room)
                 gap = atr * b.stop_atr * band["gap"]
@@ -646,7 +659,7 @@ class Engine:
                 action, reason = "all", force
             else:
                 secs = (self.now() - p["opened"]).total_seconds()
-                action, reason = R.exit_check(p, u, bid, secs, self.tg(b.tower), self.S)
+                action, reason = R.exit_check(p, u, bid, secs, self.tg(b.tower, b.id), self.S)
             if action == "all":
                 self.sell(today, b, p["qty"], reason, bid, ask, u)
             elif action == "half":
@@ -699,7 +712,7 @@ class Engine:
             "underlying_exit": f"{u:.2f}" if u else "", "stop_gap": f"{p['gap']:.3f}",
             "max_loss": f"{p['max_loss']:.2f}", "entry_bid": p["entry_bid"], "entry_ask": p["entry_ask"],
             "exit_bid": bid or "", "exit_ask": ask or "",
-            "toggles": json.dumps(self.tg(b.tower), separators=(",", ":")), "note": p["note"]})
+            "toggles": json.dumps(self.tg(b.tower, b.id), separators=(",", ":")), "note": p["note"]})
         b.day_pnl += pnl
         b.last_win_dir = p["d"] if pnl > 0 else 0
         b.pos = None
@@ -930,6 +943,8 @@ def cmd_status(api):
     for s, t in tg["towers"].items():
         off = [k for k in R.TOGGLES if not t.get(k, True)]
         summary(f"{s}: " + ("all seven switches on" if not off else "OFF: " + ", ".join(off)))
+    for b, own in (tg.get("bots") or {}).items():
+        summary(f"Bot {b} has its own setting: " + ", ".join(f"{k} {'on' if v else 'off'}" for k, v in own.items()))
 
 
 def cmd_look(api):
