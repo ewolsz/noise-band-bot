@@ -2,6 +2,13 @@
 
 Fixes and changes that are not rule changes go here, newest first. A change to any setting in the rule file is a new rule version instead.
 
+## 2026-12-16
+
+- RAN CLEAN, NO TRADES. Started 9:25:17, levels read 9:45:08, handover 12:30:00, wrap-up 3:25, Vault saved 3:25:01, next job waiting. No errors in either log; account flat ($193,179.24, no positions). 95 signals, all skipped by the chop filter, because each fund's 9:30 to 9:45 range was under half its 20-day average (QQQ 2.69 against about 6.1, SPY 1.39 against about 4.3, IWM 0.85 against about 1.7). That is the rule as written, not a bug.
+- CHECKED A SUSPECTED BUG, NOT A BUG: today's range comes from the one-exchange (IEX) feed and the 20-day average from full-market (SIP) data. New read-only command `ranges` compared the two over 20 sessions: IEX reads 96 to 97 percent of SIP (median QQQ 0.96, SPY 0.97, IWM 0.97; lowest 0.85). Too small to change today's outcome for QQQ or SPY; IWM (0.49 of average) sat at the 0.50 line and could fall either side. Noted for the refinement session.
+- NEWS: the session's own request started the news job at 3:25:06 (the 15 December fix works). 203 posts, complete; counted cost $1.015.
+- CLOUD TASKS FAILING: every cloud scheduled task set to the Fable model has failed with "usage limit reached" since Tuesday afternoon: daily update (Tue and Wed 3:46 PM), market notes (Tue and Wed), start check (Tue and Wed 9:33 AM), page refresh (Wed 3:41 PM). Claude's checks in the main chat (Opus model) run. The page's data file was rebuilt and updated by hand from the Wednesday check. Changing the tasks' model needs Evan's word.
+
 ## 2026-12-15 (first paper-order day)
 
 - RAN CLEAN. Morning job started 9:25:16, levels read at 9:45:08, handover 12:34:13 (waited for an open QQQ Trend trade to close), afternoon job started 12:34:31, wrap-up 3:25, Vault saved 3:25:01 (confirms the 14 December fix), next job waiting at 3:25:05. No tick errors, failed orders, unfilled orders or crashes in either log. Account flat after the close: equity $193,186.38, no positions.
