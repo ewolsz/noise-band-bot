@@ -996,10 +996,45 @@ def cmd_report(out: Path):
     summary("\n".join(md))
 
 
+def opening_ranges(api, symbols, end: datetime, feed: str, days: int = 45) -> dict:
+    """{symbol: {date: 9:30-9:45 high minus low}} from 15-minute bars of one data feed."""
+    raw = api.bars_multi(list(symbols), end - timedelta(days=days), end, feed, "15Min")
+    out = {}
+    for sym in symbols:
+        for b in raw.get(sym, []):
+            ts = parse_ts(b["t"])
+            if ts.hour == 9 and ts.minute == 30:
+                out.setdefault(sym, {})[ts.strftime("%Y-%m-%d")] = float(b["h"]) - float(b["l"])
+    return out
+
+
+def cmd_ranges(api, sessions: int = 20):
+    """Read-only check: the opening range on full-market data (what the 20-day average
+    uses) against the one-exchange feed (what today's range uses), day by day."""
+    syms = ["QQQ", "SPY", "IWM"]
+    end = at(datetime.now(ET).strftime("%Y-%m-%d"), "00:00")
+    sip, iex = opening_ranges(api, syms, end, "sip"), opening_ranges(api, syms, end, "iex")
+    lines = ["Opening range (9:30 to 9:45), full market (SIP) against one exchange (IEX). No orders sent."]
+    for sym in syms:
+        days = sorted(set(sip.get(sym, {})) & set(iex.get(sym, {})))[-sessions:]
+        if not days:
+            lines.append(f"{sym}: no matching days.")
+            continue
+        a = [sip[sym][d] for d in days]
+        b = [iex[sym][d] for d in days]
+        ratios = sorted(y / x for x, y in zip(a, b) if x > 0)
+        lines.append(f"{sym}: {len(days)} days. Average SIP {sum(a)/len(a):.2f}, IEX {sum(b)/len(b):.2f}. "
+                     f"IEX as a share of SIP: median {ratios[len(ratios)//2]:.2f}, lowest {ratios[0]:.2f}, highest {ratios[-1]:.2f}.")
+        for d in days:
+            lines.append(f"  {d}  SIP {sip[sym][d]:.2f}  IEX {iex[sym][d]:.2f}")
+    print("\n".join(lines), flush=True)
+    return lines
+
+
 def main(argv=None):
     p = argparse.ArgumentParser()
     sub = p.add_subparsers(dest="cmd", required=True)
-    for name in ("session", "status", "look", "flatten"):
+    for name in ("session", "status", "look", "flatten", "ranges"):
         sub.add_parser(name)
     rp = sub.add_parser("report")
     rp.add_argument("--out", default="report")
@@ -1010,7 +1045,7 @@ def main(argv=None):
     if a.cmd == "session":
         return cmd_session(api)
     try:
-        {"status": cmd_status, "look": cmd_look, "flatten": cmd_flatten}[a.cmd](api)
+        {"status": cmd_status, "look": cmd_look, "flatten": cmd_flatten, "ranges": cmd_ranges}[a.cmd](api)
     except Exception as e:
         notify("Towers: error", str(e)[:300])
         raise

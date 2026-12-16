@@ -569,3 +569,30 @@ class SessionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class RangesCheckTest(unittest.TestCase):
+    """The read-only ranges command: compares the two feeds and places no order."""
+    def test_ranges_compare_feeds_without_orders(self):
+        class FakeApi:
+            def __init__(self): self.calls = []
+            def bars_multi(self, symbols, start, end, feed, timeframe="1Min"):
+                self.calls.append((feed, timeframe))
+                width = 4.0 if feed == "sip" else 2.0
+                out = {}
+                for sym in symbols:
+                    out[sym] = []
+                    for day in range(1, 23):
+                        ts = f"2026-11-{day:02d}T14:30:00Z"
+                        out[sym].append({"t": ts, "h": 100 + width, "l": 100.0})
+                        out[sym].append({"t": f"2026-11-{day:02d}T14:45:00Z", "h": 200.0, "l": 100.0})
+                return out
+            def __getattr__(self, name):
+                raise AssertionError("ranges must not call " + name)
+        api = FakeApi()
+        lines = TB.cmd_ranges(api)
+        self.assertEqual(sorted(set(api.calls)), [("iex", "15Min"), ("sip", "15Min")])
+        joined = "\n".join(lines)
+        for sym in ("QQQ", "SPY", "IWM"):
+            self.assertIn(f"{sym}: 20 days. Average SIP 4.00, IEX 2.00. IEX as a share of SIP: median 0.50", joined)
+        self.assertNotIn("200", joined.split("No orders sent.")[1].split("QQQ:")[0])
+
