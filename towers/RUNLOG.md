@@ -2,6 +2,13 @@
 
 Fixes and changes that are not rule changes go here, newest first. A change to any setting in the rule file is a new rule version instead.
 
+## 2026-12-17 (Thu) — page did not update by itself
+
+- Cloud tasks now run on Opus 5.5 (Evan's word). Start check, page refresh, daily update and market notes all report "succeeded".
+- But the page refresh and market notes tasks cannot upload a file to the Scalp City PD page from the cloud. The refresh ended without changing data.json; market notes saved its doc (claude/market-notes.md) but not notes.json.
+- Fixed by hand from the chat session: data.json rebuilt (latest 2026-12-17, 75 trades, 354 bars per tower, all checks passed) and notes.json built from the market-notes doc. A follow-up does the same after Friday's close.
+- For the refinement session: the page refresh needs a path that works from the cloud (or the live page), and the task should say "not refreshed" instead of ending quietly.
+
 ## 2026-12-16
 
 - SWITCH CHANGE (Evan's instruction, 16 December evening, by message: "Turn off chop filter for all except the QQQ High risk bot. That should stay on to minimize overall loss but still make trades"). Chop filter OFF for the QQQ, SPY and IWM towers; QQQ Trend (high risk) keeps it ON through a new per-bot setting in `toggles.json` (`"bots": {"qqq-trend": {"chop_filter": true}}`). Takes effect from Thursday 17 December's open. Under the method rules this splits the week: trades from 17 December are logged with their own switch state (the `toggles` column now records each bot's effective switches), so the review can compare before and after. Not a rule-file change; `towers_v1` settings are unchanged.
