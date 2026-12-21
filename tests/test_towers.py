@@ -25,8 +25,11 @@ ET = TB.ET
 V1_FILE = ROOT / "towers" / "rules" / "towers_v1.json"
 RULE = TB.load_rule(V1_FILE)          # the first rule version: its code paths stay tested
 S = RULE["settings"]
-RULE2 = TB.load_rule()                # the rule the bot trades now (towers_v2)
+V2_FILE = ROOT / "towers" / "rules" / "towers_v2.json"
+RULE2 = TB.load_rule(V2_FILE)         # the second rule version (21 December 2026 only)
 S2 = RULE2["settings"]
+RULE3 = TB.load_rule()                # the rule the bot trades now (towers_v3)
+S3 = RULE3["settings"]
 
 
 def flat_bars(n, price=100.0, vol=100.0):
@@ -180,7 +183,7 @@ class RuleV2Tests(unittest.TestCase):
         p.update(kw)
         return p
 
-    def test_the_bot_trades_towers_v2_with_evans_numbers(self):
+    def test_towers_v2_keeps_evans_numbers(self):
         self.assertEqual(RULE2["rule"], "towers_v2")
         self.assertTrue(RULE2["paper"])
         self.assertEqual(S2["momentum_until"], "10:30")
@@ -260,6 +263,93 @@ class RuleV2Tests(unittest.TestCase):
         self.assertEqual(R.exit_check(self.pos(), 500.3, 2.40, 10, off, S2), hold)
         # towers_v1 keeps its own locks
         self.assertEqual(R.exit_check(self.pos(), 500.2, 2.30, 10, on, S), hold)
+
+
+class V3Tests(unittest.TestCase):
+    """towers_v3 (Evan, 21 December 2026): a loss cap as a percent of the option's
+    price for each bot, and a 90-second rule for trades that are hovering."""
+
+    def pos(self, **kw):
+        p = {"d": 1, "entry_u": 500.0, "best_u": 500.0, "entry_px": 2.0, "qty": 4, "gap": 0.30,
+             "max_loss": 100.0, "peak_bid": 2.0, "half_sold": False, "loss_cap": 0.05}
+        p.update(kw)
+        return p
+
+    def test_the_bot_trades_towers_v3_with_evans_numbers(self):
+        self.assertEqual(RULE3["rule"], "towers_v3")
+        self.assertTrue(RULE3["paper"])
+        caps = {b["id"]: b["loss_cap_pct"] for b in RULE3["bots"]}
+        self.assertEqual(caps, {"qqq": 0.03, "qqq-og": 0.05, "qqq-trend": 0.07, "spy": 0.05, "iwm": 0.05})
+        self.assertEqual(S3["hover_seconds"], 90)
+        self.assertEqual({k: v for k, v in S3.items() if k != "hover_seconds"}, S2, "nothing else changed from towers_v2")
+        strip = lambda bots: [{k: v for k, v in b.items() if k != "loss_cap_pct"} for b in bots]
+        self.assertEqual(strip(RULE3["bots"]), RULE2["bots"])              # same books, risk and stops
+        self.assertTrue(RULE3["pass_mark"]["written_before_first_trade"])
+        self.assertEqual(RULE3["pass_mark"]["checks"], RULE2["pass_mark"]["checks"])
+        self.assertEqual({b.id: b.loss_cap for b in map(TB.Bot, RULE3["bots"])}, caps)
+        self.assertTrue(all(b.loss_cap is None for b in map(TB.Bot, RULE2["bots"])))
+
+    def test_loss_cap_sells_when_the_option_is_down_the_bots_percentage(self):
+        on = {k: True for k in R.TOGGLES}
+        chk = lambda p, bid, secs=10, tg=on: R.exit_check(p, 500.1, bid, secs, tg, S3)
+        hold, cap = (None, ""), ("all", "loss cap")
+        p = self.pos()                                                     # paid 2.00, cap 5%
+        self.assertEqual(chk(p, 1.95), hold)                               # -2.5%
+        self.assertEqual(chk(p, 1.91), hold)                               # -4.5%
+        self.assertEqual(chk(p, 1.90), cap)                                # -5%: at the cap
+        self.assertEqual(chk(self.pos(), 1.80), cap)                       # gapped through
+        self.assertEqual(chk(self.pos(loss_cap=0.03), 1.95), hold)         # low risk: 3%
+        self.assertEqual(chk(self.pos(loss_cap=0.03), 1.94), cap)
+        self.assertEqual(chk(self.pos(loss_cap=0.07), 1.87), hold)         # high risk: 7%
+        self.assertEqual(chk(self.pos(loss_cap=0.07), 1.86), cap)
+        self.assertEqual(chk(self.pos(), 0), hold)                         # no quote: nothing to measure
+        # it follows the Stop loss switch
+        self.assertEqual(chk(self.pos(), 1.80, tg=dict(on, stop_loss=False)), hold)
+        # the cap comes before the stop on the underlying and the dollar budget, which stay as backstops
+        self.assertEqual(R.exit_check(self.pos(), 499.60, 1.80, 10, on, S3), cap)
+        self.assertEqual(R.exit_check(self.pos(), 499.60, 1.95, 10, on, S3)[1], "stop")
+        # a trade with no cap (towers_v1, towers_v2, or picked up without one) is not capped
+        self.assertEqual(chk(self.pos(loss_cap=None), 1.80), hold)
+        self.assertEqual(R.exit_check(self.pos(loss_cap=None), 500.1, 1.80, 10, on, S2), hold)
+
+    def test_90_second_rule_sells_a_trade_that_never_reached_the_lock(self):
+        on = {k: True for k in R.TOGGLES}
+        chk = lambda p, bid, secs: R.exit_check(p, 500.1, bid, secs, on, S3)
+        hold, out = (None, ""), ("all", "90-second rule")
+        p = self.pos()
+        self.assertEqual(chk(p, 2.04, 30), hold)                           # +2%, 30 seconds in
+        self.assertEqual(chk(p, 1.96, 89), hold)                           # -2%, still inside 90 seconds
+        self.assertEqual(chk(p, 1.96, 90), out)                            # hovering below: sold at 90 seconds
+        p = self.pos()
+        chk(p, 2.08, 40)
+        self.assertEqual(chk(p, 2.08, 90), out)                            # +4%: hovering above, never reached +5%
+        self.assertEqual(chk(self.pos(), 0, 95), out)                      # no quote at 90 seconds: still sold
+        # a trade that has been up 5% or more is left to the lock and the 5-minute limit
+        p = self.pos()
+        self.assertEqual(chk(p, 2.10, 60), hold)                           # +5%
+        self.assertEqual(chk(p, 2.11, 90), hold)
+        self.assertEqual(chk(p, 2.12, 200), hold)
+        self.assertEqual(chk(p, 2.09, 201), ("all", "profit lock"))        # the lock's own rule
+        p = self.pos()
+        chk(p, 2.20, 50)                                                   # best +10%
+        self.assertEqual(chk(p, 2.18, 120), hold)
+        self.assertEqual(chk(p, 2.18, 300)[1], "5-minute limit")
+        # at 90 seconds the target and the cap keep their own names
+        self.assertEqual(chk(self.pos(), 2.30, 90), ("all", "profit target"))
+        self.assertEqual(chk(self.pos(), 1.90, 90), ("all", "loss cap"))
+        # towers_v2 has no 90-second rule
+        self.assertEqual(R.exit_check(self.pos(loss_cap=None), 500.1, 1.96, 120, on, S2), hold)
+
+    def test_each_trade_logs_its_path(self):
+        on = {k: True for k in R.TOGGLES}
+        p = self.pos()
+        for bid, secs in ((1.98, 5), (2.06, 30), (2.02, 61), (2.03, 75)):
+            self.assertEqual(R.exit_check(p, 500.1, bid, secs, on, S3), (None, ""))
+        R.exit_check(p, 500.1, 2.04, 91, on, S3)
+        self.assertEqual(R.path_note(p), "best +3.0% worst -1.0% at60 +1.0% at90 +2.0%")
+        q = self.pos()
+        R.exit_check(q, 500.1, 1.90, 12, on, S3)                           # sold at the cap after 12 seconds
+        self.assertEqual(R.path_note(q), "best +0.0% worst -5.0%")
 
 
 # ---------------------------------------------------------------------------
@@ -563,6 +653,37 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(h.api.positions(), [], "nothing may be left open")
         days = json.loads((h.vault / "days.json").read_text())
         self.assertEqual((days[0]["rule"], days[0]["events"]), ("towers_v2", len(rows)))
+
+    def test_full_paper_day_on_towers_v3(self):
+        h = Harness(TB.at(MON, "09:20"), rule=RULE3)
+        self.addCleanup(h.close)
+        h.jobs()
+        rows = h.trades()
+        self.assertTrue(rows)
+        self.assertTrue(all(r["rule"] == "towers_v3" for r in rows))
+        caps = {b["id"]: b["loss_cap_pct"] for b in RULE3["bots"]}
+        reasons = {r["exit_reason"] for r in rows}
+        self.assertIn("loss cap", reasons)
+        self.assertIn("90-second rule", reasons)
+        self.assertTrue(reasons & {"profit lock", "profit target"}, reasons)
+        slack = S3["tick_seconds"] + 2
+        for r in rows:
+            held, why = int(r["hold_sec"]), r["exit_reason"]
+            self.assertTrue(r["note"].startswith("best "), r)              # every trade logs its path
+            best = float(r["note"].split()[1].rstrip("%"))
+            if why == "90-second rule":
+                self.assertGreaterEqual(held, S3["hover_seconds"], r)
+                self.assertLessEqual(held, S3["hover_seconds"] + slack, r)
+                self.assertLess(best, 5.0, r)                              # it never reached the lock
+            if held > S3["hover_seconds"] + slack:                         # only trades that reached +5% stay longer
+                self.assertGreaterEqual(best, 5.0, r)
+            if why == "loss cap":
+                self.assertLess(float(r["pnl_pct"]), 0, r)
+            self.assertLessEqual(held, S3["max_hold_seconds"] + slack, r)
+        self.assertEqual({r["bot"] for r in rows if r["exit_reason"] == "loss cap"} - set(caps), set())
+        self.assertEqual(h.api.positions(), [], "nothing may be left open")
+        days = json.loads((h.vault / "days.json").read_text())
+        self.assertEqual((days[0]["rule"], days[0]["events"]), ("towers_v3", len(rows)))
 
     def test_watch_only_day_places_no_orders(self):
         h = Harness(TB.at(MON, "09:20"), watch_only=True)

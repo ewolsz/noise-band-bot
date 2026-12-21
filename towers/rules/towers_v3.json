@@ -1,0 +1,163 @@
+{
+  "rule": "towers_v3",
+  "written": "2026-12-21",
+  "written_by": "Claude, from Evan's decisions of 21 December 2026 on the first paper day of towers_v2",
+  "data_looked_at": "The towers_v2 paper trades of 21 December 2026 (106 trades) and the towers_v1 trades of 15 to 18 December 2026 (195 trades) were looked at before this version was written, and the two changes below answer what they showed: wins were capped as a percent of the option's price while losses were capped in dollars of the book (the 25 large losers of 21 December lost a median 18% of what was paid), and winners closed in a median 41 seconds while large losers were held a median 138 seconds. The loss percentages and the 90 seconds are Evan's. Those days therefore cannot be used to judge this version: only paper trades made from 22 December 2026 count towards its pass mark.",
+  "stage": "paper forward test (no backtest exists for this rule)",
+  "paper": true,
+  "rule_in_words": [
+    "Evan's rule, 20 December 2026: 'Between 9:30-10:30, we shouldnt wait for pullback. Between 9:30-9:45, we should see the general direction for the day, and we want to ride that wave while the volume is the highest. Typically after 10:30/11 the volume slows and will wait for that two minute bar rule.' On profit: 'Typically do not want to hold trades for more than 5 minutes. It should be between 5-15% rather than a strict 5%.' and, the same evening: 'a trade that reaches +5% or +6% but never passes +7% is not sold by the lock, but is sold if drops below 5% immediately. if it enters 7% or above. Sell at % when percentage drops by 2% points or if it hits 15%.' On the wave gate: 'For now I actually want to hold off on this so we can see how morning trading changes the functionality. We can diagnose each solution progressively.' On 21 December 2026, after the first towers_v2 day (average win $52, average loss $79, 47% of 106 trades won): 'we want to redesign this to focus on increasing the avg win/loss whilst keeping that shares of trades won figure' and 'I thought overall loss figures, were meant to cap out and sell when a certain percentage hit. The ones I have in place are at 3/5/7% for low, mod, high QQQ then 5% each for SPY and IWM. Good to go with this but I also want to factor in the 90 second rule and make it 90 seconds for now if its hovering above or below those certain percentage thresholds.'",
+    "1. Opening read, 9:30 to 9:45 New York time, 1-minute bars: high, low, and the volume-weighted average price of those 15 minutes. That average price is the day's level.",
+    "2. Direction at 9:45: up if the price is above both the level and the 9:30 open, down if below both, otherwise none (C). After 9:45, each 5-minute bar that closes above the level sets direction up, below sets it down (C). Up buys calls, down buys puts.",
+    "3. Morning entry (new in v2), 9:45 to 10:30: no pullback is needed. Enter when a 1-minute bar closes beyond the prior bar's high (up) or low (down) on the right side of the level. Logged as 'momentum' (or 'pullback' when two bars against came first) so it can be judged separately. After 10:30 an entry needs the pullback: at least two 1-minute bars in a row close against the direction, then a 1-minute bar closes beyond the prior bar's high or low while still on the right side of the level.",
+    "4. Continuation entry, after 10:30: if a bot's last trade today was a winner in the same direction, it may re-enter on a 1-minute close beyond the prior bar's high or low without a new pullback. (A wave gate for entries after 10:30 was written and tested but is NOT part of this version: Evan held it back on 20 December 2026 so the morning change can be judged first. Adding it later makes a new version.)",
+    "5. Contract: the call or put expiring today with the strike nearest the price (C).",
+    "6. Likelihood score, 0 to 100, from fixed points (see score_points). Below 45 the trade is skipped. The score band sets how much of the loss budget is used and how wide the stop is. It is a points score, not a measured probability.",
+    "7. Stop: a distance on the underlying equal to the average 1-minute range (14 bars) times the bot's stop multiple (low 1.0, moderate 1.5, high 2.5) times the score band's gap factor (C). A second stop sells if the option's loss reaches the bot's dollar budget for the trade. Since towers_v3 the loss cap in point 16 comes before both.",
+    "8. Size: loss budget = risk percent of the bot's book (1%, 2% or 5%), never more than the room left before the daily loss limit, times the score band's size factor. Contracts = budget divided by the expected loss at the stop (half the stop distance plus the quoted spread, per share, times 100). At least one contract if one fits the full budget, else no trade. Premium paid is capped at 25% of the book and 20 contracts (C).",
+    "9. Trailing stop: the stop follows the best price since entry at the same distance.",
+    "10. Small-profit lock (new in v2, replaces the 20% and 40% locks). Sell everything when the option is up 15%. Once it has been up 7% or more, sell everything when it is 2 percentage points below its best gain (best +10% sells at +8%). Once it has been up 5% but never 7%, sell everything as soon as it drops below 5%. Gains are measured on the price the option can be sold at (the bid) against the price paid.",
+    "11. Time exit: no trade is held longer than 5 minutes.",
+    "12. No cap on the number of trades. One open trade per bot at a time.",
+    "13. Daily loss limit: a bot stops for the day once its realized loss reaches 5% of its book.",
+    "14. End of day: no new entries after 3:10 PM, everything sold by 3:25 PM. Alpaca rejects new same-day-expiry orders from 3:15 PM (3:30 PM for broad ETFs) and may begin closing expiring positions at 3:30 PM, so the plan's 3:40 and 3:50 times were moved earlier.",
+    "15. Early-close days: the towers sit out.",
+    "16. Loss cap (new in v3). Sell everything when the option is down the bot's loss percentage from the price paid: QQQ (low) 3%, QQQ OG (moderate) 5%, QQQ Trend (high) 7%, SPY 5%, IWM 5%. Measured the way the profit lock is: the price the option can be sold at (the bid) against the price paid. It follows the Stop loss switch. The stop on the underlying and the dollar budget in point 7 stay as backstops. Read by Claude as a percent of the option's price, not of the bot's book; Evan to correct if he meant the book.",
+    "17. 90-second rule (new in v3). A trade that is still open 90 seconds after it was bought and has not been up 5% (the profit lock's first line) at any point is sold: it is hovering between its loss cap and the lock. A trade that has been up 5% or more is left to the profit lock in point 10 and the 5-minute limit in point 11. It has no switch, like the 5-minute limit."
+  ],
+  "bots": [
+    {
+      "id": "qqq",
+      "name": "QQQ",
+      "tower": "QQQ",
+      "risk": "low",
+      "risk_pct": 0.01,
+      "stop_atr": 1.0,
+      "book": 10000,
+      "loss_cap_pct": 0.03
+    },
+    {
+      "id": "qqq-og",
+      "name": "QQQ OG",
+      "tower": "QQQ",
+      "risk": "moderate",
+      "risk_pct": 0.02,
+      "stop_atr": 1.5,
+      "book": 10000,
+      "loss_cap_pct": 0.05
+    },
+    {
+      "id": "qqq-trend",
+      "name": "QQQ Trend",
+      "tower": "QQQ",
+      "risk": "high",
+      "risk_pct": 0.05,
+      "stop_atr": 2.5,
+      "book": 10000,
+      "loss_cap_pct": 0.07
+    },
+    {
+      "id": "spy",
+      "name": "SPY",
+      "tower": "SPY",
+      "risk": "moderate",
+      "risk_pct": 0.02,
+      "stop_atr": 1.5,
+      "book": 10000,
+      "loss_cap_pct": 0.05
+    },
+    {
+      "id": "iwm",
+      "name": "IWM",
+      "tower": "IWM",
+      "risk": "moderate",
+      "risk_pct": 0.02,
+      "stop_atr": 1.5,
+      "book": 10000,
+      "loss_cap_pct": 0.05
+    }
+  ],
+  "settings": {
+    "open_minutes": 15,
+    "min_pullback_bars": 2,
+    "continuation_after_win": true,
+    "skip_below_score": 45,
+    "score_bands": [
+      {
+        "min": 45,
+        "size": 0.5,
+        "gap": 0.8
+      },
+      {
+        "min": 60,
+        "size": 0.75,
+        "gap": 1.0
+      },
+      {
+        "min": 75,
+        "size": 1.0,
+        "gap": 1.2
+      }
+    ],
+    "score_points": {
+      "base": 20,
+      "opening_range_at_least_average": 10,
+      "opening_range_at_least_three_quarters": 5,
+      "opening_move_with_direction": 10,
+      "trend_1m_agrees": 10,
+      "trend_5m_agrees": 15,
+      "pullback_held_the_level": 10,
+      "pullback_on_lighter_volume": 5,
+      "both_other_towers_agree": 10,
+      "one_other_tower_agrees": 5,
+      "no_level_crosses_30m": 10,
+      "one_level_cross_30m": 5
+    },
+    "atr_bars": 14,
+    "assumed_delta": 0.5,
+    "max_hold_seconds": 300,
+    "daily_loss_pct": 0.05,
+    "max_premium_pct_of_book": 0.25,
+    "max_contracts": 20,
+    "max_spread_pct": 0.1,
+    "chop_crosses": 3,
+    "chop_window": 30,
+    "chop_range_ratio": 0.5,
+    "history_sessions": 20,
+    "last_entry": "15:10",
+    "flat_at": "15:25",
+    "tick_seconds": 1,
+    "settle_seconds": 8,
+    "momentum_until": "10:30",
+    "lock_floor_gain": 0.05,
+    "take_profit_gain": 0.15,
+    "lock_trail_from_gain": 0.07,
+    "lock_trail_points": 0.02,
+    "hover_seconds": 90
+  },
+  "pass_mark": {
+    "written_before_first_trade": true,
+    "working_check_only_until_trades_per_bot": 100,
+    "first_verdict_at_trades_per_bot": 300,
+    "checks": [
+      "At least 300 closed trades for the bot on this rule version.",
+      "Average result per trade, with half the quoted spread charged on each side, is above zero.",
+      "The low end of the 95% range of that average is above zero.",
+      "The book's worst drop from a peak is no worse than 20%."
+    ],
+    "win_rate": "Recorded and reported, not part of the pass mark (Evan, 12 December 2026).",
+    "changes": "Any change to a setting in this file makes a new rule version (towers_v4, ...) with its own count towards the pass mark. towers_v1 ended on 18 December 2026 with 195 trades and towers_v2 on 21 December 2026 with 106 trades, no bot at 100 on either; their trades do not count towards this version's pass mark. The page shows every trade since 15 December so the bots' progression can be seen across versions (Evan, 20 December 2026). Things that are broken (bugs, data, fills) may be fixed at once and are noted in the run log.",
+    "also_reported": "Evan's aim for this version (21 December 2026) is a higher average win against average loss with the share of trades won kept near towers_v2's 47%. Both are reported beside the pass mark, with the trade count, and are not part of it."
+  },
+  "known_limits": [
+    "Never backtested. Paper fills are better than real fills, most of all on same-day options sold within minutes.",
+    "The morning window trades often (a new entry can follow every exit between 9:45 and 10:30). The small-profit lock sells on the quoted bid into a falling price: on 21 December 2026 the 67 lock exits triggered at a median +4.6% and filled at a median +2.0%.",
+    "The loss caps are close to the quoted spread and to one-cent ticks. At the prices paid on 21 December 2026, after the spread the cap left about 3 cents of room on QQQ (low), 7 on QQQ OG, 11 on QQQ Trend, 4 on SPY and 2 on IWM, against a typical one-minute range in the fund worth about 7 cents on a QQQ or SPY option and 3 on an IWM option. A rough check on that day's one-minute bars: the fund moved against the trade by enough to reach the cap while the trade was open in 62 of 106 trades and in 18 of the 50 winners (which came first within a minute is not known). The share of trades won is therefore expected to fall. A sale at the cap is a market order into a falling price, so the loss realised will usually be larger than the cap.",
+    "Two changes went in together (the loss cap and the 90-second rule), and towers_v2 was ended after one day, so its morning-entry change was never judged alone. Exit reasons are logged separately ('loss cap', '90-second rule'), and each trade's best gain, worst dip and gain at 60 and 90 seconds are logged in its note.",
+    "Position size is unchanged from towers_v2: it is still set from the bot's dollar budget and the stop on the underlying, not from the loss cap. With the cap in place a full loss is a few percent of the premium, well under the budget.",
+    "Free Alpaca data: real-time stock bars come from one exchange (IEX), so volume is a thin sample; option quotes are indicative.",
+    "Open trades are checked about once a second (changed from every 5 seconds on 15 December 2026, before the first paper trade). A fast move can still pass a stop before it is seen, so the loss on a trade can exceed its budget. Entries are decided on 1-minute bars, read about 8 seconds after each minute ends.",
+    "The expected loss at the stop assumes the option moves half as much as the underlying. Same-day options near the money can move more.",
+    "Not financial advice."
+  ]
+}

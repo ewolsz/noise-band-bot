@@ -68,7 +68,7 @@ def weather_for(vault: Path, now: datetime):
 def build(repo: Path) -> dict:
     tw = repo / "towers"
     vault = tw / "vault"
-    rule = json.loads((tw / "rules" / "towers_v2.json").read_text())
+    rule = json.loads((tw / "rules" / "towers_v3.json").read_text())
     toggles = json.loads((tw / "config" / "toggles.json").read_text())
     days = json.loads((vault / "days.json").read_text()) if (vault / "days.json").exists() else []
     books = json.loads((vault / "books.json").read_text()) if (vault / "books.json").exists() else {}

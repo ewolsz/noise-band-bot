@@ -2,6 +2,16 @@
 
 Fixes and changes that are not rule changes go here, newest first. A change to any setting in the rule file is a new rule version instead.
 
+## 2026-12-21 (Mon evening) — towers_v3 in place for Tuesday 22 December (a rule change, at Evan's instruction)
+
+Recorded here because it changes which rule file the bot reads; the rule itself, its pass mark and its limits are in `towers/rules/towers_v3.json`.
+
+- **What changed (Evan, 21 December, after the first towers_v2 day):** a loss cap on each trade as a percent of the option's price (QQQ 3%, QQQ OG 5%, QQQ Trend 7%, SPY 5%, IWM 5%; exit reason `loss cap`; follows the Stop loss switch), and a 90-second rule (a trade still open after 90 seconds that has never been up 5% is sold; exit reason `90-second rule`). Nothing else in the rule changed: entries, sizing, the stops on the underlying, the profit lock, the 5-minute limit and the switches are as in towers_v2.
+- **Not a rule change, added with it:** each trade's `note` in `trades.csv` now starts with its path on the bid against the price paid, for example `best +3.0% worst -1.0% at60 +1.0% at90 +2.0%`.
+- **towers_v2 ended after one day:** 106 trades, 50 winners, -$967 as filled, -$1,863 with the spread charged; no bot near 100 trades. Its morning-entry change was not judged alone.
+- **Code:** `tower_rules.exit_check` (cap, 90-second rule, path), `tower_rules.path_note`, `tower_bot.py` (rule file, each bot's cap, the note), `page/build_data.py` (reads towers_v3.json). Five new tests failed on the old code and pass on the new; the self-check is 37 of 37, on made-up prices with a pretend broker (plumbing only, not evidence about the rule).
+- **Expected, stated before the first trade:** the caps sit close to the spread and to one-cent ticks, so more trades will be sold at the cap and the share of trades won is expected to fall; the figures are in the rule file's known limits.
+
 ## 2026-12-21 (Mon, about 12:30 PM) — page: pool table to the back, tommy gun on the wall (no effect on trading)
 
 Evan's next request on the Sears Tower office. Page tooling only.

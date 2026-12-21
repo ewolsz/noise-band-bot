@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Scalp City towers: momentum trading of same-day options on QQQ, SPY and IWM,
-on an Alpaca PAPER account. Rule file: towers/rules/towers_v2.json.
+on an Alpaca PAPER account. Rule file: towers/rules/towers_v3.json.
 
     python3 towers/tower_bot.py session        # wait for the session, trade it, wrap up the day
     python3 towers/tower_bot.py status         # account, positions, switches
@@ -49,7 +49,7 @@ import tower_rules as R  # noqa: E402
 ET = ZoneInfo("America/New_York")
 TRADING_URL = "https://paper-api.alpaca.markets"     # paper. Do not change.
 DATA_URL = "https://data.alpaca.markets"
-RULE_FILE = HERE / "rules" / "towers_v2.json"
+RULE_FILE = HERE / "rules" / "towers_v3.json"
 TOGGLES_FILE = HERE / "config" / "toggles.json"
 VAULT = HERE / "vault"
 TAG = "tw"
@@ -275,6 +275,7 @@ class Bot:
     def __init__(self, spec: dict):
         self.id, self.name, self.tower = spec["id"], spec["name"], spec["tower"]
         self.risk, self.risk_pct, self.stop_atr = spec["risk"], spec["risk_pct"], spec["stop_atr"]
+        self.loss_cap = spec.get("loss_cap_pct")          # towers_v3: sell when the option is down this much
         self.start_book = float(spec["book"])
         self.book = self.start_book          # balance at the start of today
         self.day_pnl = 0.0                   # realized today
@@ -439,6 +440,7 @@ class Engine:
                 b.pos = {"contract": sym, "d": 0, "qty": h["qty"], "qty0": h["qty"],
                          "entry_px": h["px"], "entry_u": None, "best_u": None, "gap": 0.0,
                          "max_loss": b.risk_pct * b.book, "peak_bid": h["px"], "half_sold": False,
+                         "loss_cap": b.loss_cap,
                          "opened": h["at"] or self.now(), "proceeds": 0.0, "sold": 0,
                          "score": "", "parts": {}, "etype": "recovered", "level": "",
                          "entry_bid": "", "entry_ask": "", "note": "picked up after a restart"}
@@ -633,6 +635,7 @@ class Engine:
         px = float(o["filled_avg_price"])
         b.pos = {"contract": contract, "d": d, "qty": fq, "qty0": fq, "entry_px": px, "entry_u": u,
                  "best_u": u, "gap": gap, "max_loss": budget, "peak_bid": px, "half_sold": False,
+                 "loss_cap": b.loss_cap,
                  "opened": self.now(), "proceeds": 0.0, "sold": 0, "score": sc, "parts": parts,
                  "etype": etype, "level": t.read["level"], "entry_bid": bid, "entry_ask": ask, "note": ""}
         self.log(b.id, f"Bought {fq} x {contract} at ${px:.2f} ({'calls' if d > 0 else 'puts'}, "
@@ -714,7 +717,8 @@ class Engine:
             "underlying_exit": f"{u:.2f}" if u else "", "stop_gap": f"{p['gap']:.3f}",
             "max_loss": f"{p['max_loss']:.2f}", "entry_bid": p["entry_bid"], "entry_ask": p["entry_ask"],
             "exit_bid": bid or "", "exit_ask": ask or "",
-            "toggles": json.dumps(self.tg(b.tower, b.id), separators=(",", ":")), "note": p["note"]})
+            "toggles": json.dumps(self.tg(b.tower, b.id), separators=(",", ":")),
+            "note": "; ".join(x for x in (R.path_note(p), p["note"]) if x)})
         b.day_pnl += pnl
         b.last_win_dir = p["d"] if pnl > 0 else 0
         b.pos = None

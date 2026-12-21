@@ -1,7 +1,8 @@
-"""Scalp City towers: the trading rule in one place (towers_v1 and towers_v2).
+"""Scalp City towers: the trading rule in one place (towers_v1, towers_v2 and towers_v3).
 
 Which version applies is decided by the settings in the rule file: towers_v2
-adds a morning momentum window, a wave gate and a small-profit lock.
+adds a morning momentum window, a wave gate and a small-profit lock; towers_v3
+adds a percent loss cap for each bot and a 90-second rule.
 
 Pure functions on plain lists, so the rule can be tested without a broker.
 A session is up to 390 one-minute bars, index 0 = the 9:30 bar.
@@ -268,11 +269,22 @@ def exit_check(pos: dict, u, bid, held_seconds: float, tg: dict, s: dict):
             pos["best_u"] = u
     if bid and bid > pos["peak_bid"]:
         pos["peak_bid"] = bid
+    if bid and pos.get("entry_px"):                        # the trade's path, for its note in the Vault
+        if bid < pos.get("low_bid", pos["entry_px"]):
+            pos["low_bid"] = bid
+        for mark in (60, 90):
+            if held_seconds >= mark and f"g{mark}" not in pos:
+                pos[f"g{mark}"] = bid / pos["entry_px"] - 1.0
 
     if held_seconds >= s["max_hold_seconds"]:
         return "all", "5-minute limit"
 
     if tg.get("stop_loss", True):
+        # towers_v3: a loss cap on the option's own price, measured the way the lock is
+        # (Evan, 21 December 2026: 3% low, 5% moderate, 7% high on QQQ; 5% SPY and IWM).
+        cap = pos.get("loss_cap")
+        if cap and bid and pos.get("entry_px") and bid / pos["entry_px"] - 1.0 <= -cap + 1e-9:
+            return "all", "loss cap"
         if u and pos.get("entry_u"):
             anchor = pos["best_u"] if tg.get("trailing_stops", True) else pos["entry_u"]
             stop = anchor - d * pos["gap"]
@@ -308,4 +320,24 @@ def exit_check(pos: dict, u, bid, held_seconds: float, tg: dict, s: dict):
                 return "half", "lock half"
         elif peak_gain >= s["breakeven_at_gain"] and bid <= e:
             return "all", "break-even"
+
+    # towers_v3: the 90-second rule (Evan, 21 December 2026). A trade still open after
+    # that long that has never been up to the lock's first line is hovering: sell it.
+    hover = s.get("hover_seconds")
+    if hover and held_seconds >= hover and "lock_floor_gain" in s and pos.get("entry_px"):
+        if pos["peak_bid"] / pos["entry_px"] - 1.0 < s["lock_floor_gain"] - 1e-9:
+            return "all", f"{int(hover)}-second rule"
     return None, ""
+
+
+def path_note(pos: dict) -> str:
+    """The trade's path on the bid against the price paid: its best gain, its worst
+    dip, and where it stood at 60 and 90 seconds if it was still open then."""
+    e = pos.get("entry_px")
+    if not e:
+        return ""
+    out = f"best {(pos['peak_bid'] / e - 1.0) * 100:+.1f}% worst {(pos.get('low_bid', e) / e - 1.0) * 100:+.1f}%"
+    for mark in (60, 90):
+        if f"g{mark}" in pos:
+            out += f" at{mark} {pos[f'g{mark}'] * 100:+.1f}%"
+    return out
