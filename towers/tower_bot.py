@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Scalp City towers: momentum trading of same-day options on QQQ, SPY and IWM,
-on an Alpaca PAPER account. Rule file: towers/rules/towers_v1.json.
+on an Alpaca PAPER account. Rule file: towers/rules/towers_v2.json.
 
     python3 towers/tower_bot.py session        # wait for the session, trade it, wrap up the day
     python3 towers/tower_bot.py status         # account, positions, switches
@@ -49,7 +49,7 @@ import tower_rules as R  # noqa: E402
 ET = ZoneInfo("America/New_York")
 TRADING_URL = "https://paper-api.alpaca.markets"     # paper. Do not change.
 DATA_URL = "https://data.alpaca.markets"
-RULE_FILE = HERE / "rules" / "towers_v1.json"
+RULE_FILE = HERE / "rules" / "towers_v2.json"
 TOGGLES_FILE = HERE / "config" / "toggles.json"
 VAULT = HERE / "vault"
 TAG = "tw"
@@ -528,8 +528,7 @@ class Engine:
             bots = [b for b in self.bots if b.tower == sym and not b.pos]
             wanted = []
             for b in bots:
-                etype = "pullback" if trig["pullback"] else (
-                    "continuation" if S["continuation_after_win"] and b.last_win_dir == d else None)
+                etype = R.entry_type(trig, i, b.last_win_dir, d, S)
                 if etype:
                     wanted.append((b, etype))
             if not wanted:
@@ -545,12 +544,15 @@ class Engine:
             # The filters are the tower's; whether each one applies is each bot's own switch.
             chop_hit = R.is_chop(t.bars, t.read, i, t.avg_open_range, S)
             trend_hit = R.trend_5m(t.bars, i) != d
+            wave_hit = R.wave_blocks(t.bars, i, d, S)
 
             def gate(btg):
                 if btg.get("chop_filter", True) and chop_hit:
                     return "chop filter"
                 if btg.get("trend_filter", True) and trend_hit:
                     return "trend filter"
+                if btg.get("wave_gate", True) and wave_hit:
+                    return "wave gate"
                 if band is None:
                     return f"score below {S['skip_below_score']}"
                 return None

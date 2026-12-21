@@ -10,22 +10,22 @@ Momentum trading of same-day options on QQQ, SPY and IWM, on an Alpaca **paper**
 | SPY | SPY | Moderate | 2% | 1.5 | $10,000 |
 | IWM | IWM | Moderate | 2% | 1.5 | $10,000 |
 
-## The rule (towers_v1)
+## The rule (towers_v2, from 21 December 2026)
 
-The full rule, its settings and its pass mark are in `towers/rules/towers_v1.json`, written before the first trade. In short:
+The full rule, its settings and its pass mark are in `towers/rules/towers_v2.json`, written before its first trade. towers_v1 (15 to 18 December 2026, 195 paper trades) is kept in `towers/rules/towers_v1.json`. In short:
 
 1. 9:30 to 9:45 New York time: the opening range and the day's level (the volume-weighted average price of those 15 minutes).
 2. Direction: above the level buys calls, below buys puts. It is re-read on every 5-minute close.
-3. Entry: after 9:45, a pullback of at least two 1-minute bars, then a 1-minute close back beyond the prior bar. After a winning trade a bot may re-enter on the next such close without a new pullback.
+3. Entry, 9:45 to 10:30: no pullback needed; a 1-minute close beyond the prior bar in the day's direction (logged as `momentum`). After 10:30: a pullback of at least two 1-minute bars, then a 1-minute close back beyond the prior bar; after a winning trade a bot may re-enter without a new pullback. After 10:30 a wave gate also applies: no entry unless the fund has moved 0.35% the trade's way over the last 30 minutes.
 4. A 0 to 100 score sets size and stop distance; below 45 is skipped.
-5. Exits: stop, trailing stop, profit lock, and never longer than 5 minutes.
+5. Exits: stop, trailing stop, the small-profit lock (sell at +15%; once up 7%, sell if it slips back to +5%), and never longer than 5 minutes.
 6. Each bot stops for the day at a 5% loss. No new entries after 3:10 PM; everything sold by 3:25 PM.
 
 ## Files
 
 | File | What it is |
 |---|---|
-| `towers/rules/towers_v1.json` | The rule, settings and pass mark. Changing a setting means a new version file and a new trade count. |
+| `towers/rules/towers_v2.json` | The rule the bot trades, with its settings and pass mark. Changing a setting means a new version file and a new trade count. `towers_v1.json` is the first version, kept for the record. |
 | `towers/config/toggles.json` | The switches: seven per tower, plus `watch_only` and `all_stop`. |
 | `towers/tower_rules.py` | The rule as code (no broker needed). |
 | `towers/tower_bot.py` | The engine: Alpaca paper orders, the session loop, the Vault. |

@@ -22,8 +22,11 @@ import tower_rules as R     # noqa: E402
 import set_toggle as ST     # noqa: E402
 
 ET = TB.ET
-RULE = TB.load_rule()
+V1_FILE = ROOT / "towers" / "rules" / "towers_v1.json"
+RULE = TB.load_rule(V1_FILE)          # the first rule version: its code paths stay tested
 S = RULE["settings"]
+RULE2 = TB.load_rule()                # the rule the bot trades now (towers_v2)
+S2 = RULE2["settings"]
 
 
 def flat_bars(n, price=100.0, vol=100.0):
@@ -167,6 +170,81 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(TB.TRADING_URL, "https://paper-api.alpaca.markets")
 
 
+class RuleV2Tests(unittest.TestCase):
+    """towers_v2 (Evan, 20 December 2026): a morning window that needs no
+    pullback, a wave gate after it, and a small-profit lock."""
+
+    def pos(self, **kw):
+        p = {"d": 1, "entry_u": 500.0, "best_u": 500.0, "entry_px": 2.0, "qty": 4, "gap": 0.30,
+             "max_loss": 100.0, "peak_bid": 2.0, "half_sold": False}
+        p.update(kw)
+        return p
+
+    def test_the_bot_trades_towers_v2_with_evans_numbers(self):
+        self.assertEqual(RULE2["rule"], "towers_v2")
+        self.assertTrue(RULE2["paper"])
+        self.assertEqual(S2["momentum_until"], "10:30")
+        self.assertEqual((S2["lock_arm_gain"], S2["lock_floor_gain"], S2["take_profit_gain"]), (0.07, 0.05, 0.15))
+        self.assertEqual((S2["wave_window"], S2["wave_min_pct"], S2["max_hold_seconds"]), (30, 0.35, 300))
+        self.assertEqual(RULE2["bots"], RULE["bots"])                      # same five bots and risk settings
+        same = [k for k in S if k not in ("breakeven_at_gain", "lock_at_gain", "lock_giveback")]
+        self.assertTrue(all(S2[k] == S[k] for k in same), "nothing else changed from towers_v1")
+
+    def test_morning_entry_needs_no_pullback_until_10_30(self):
+        thrust, pull = {"pullback": False, "run": 0}, {"pullback": True, "run": 2}
+        first, last = S2["open_minutes"], R.minute_index("10:30")
+        for i in (first, 40, last):
+            self.assertEqual(R.entry_type(thrust, i, 0, 1, S2), "momentum", i)
+            self.assertEqual(R.entry_type(thrust, i, 0, -1, S2), "momentum", i)       # puts as well as calls
+            self.assertEqual(R.entry_type(pull, i, 0, 1, S2), "pullback", i)
+        # after 10:30 the two-bar pullback is needed again, or a winning trade the same way
+        self.assertIsNone(R.entry_type(thrust, last + 1, 0, 1, S2))
+        self.assertIsNone(R.entry_type(thrust, last + 1, -1, 1, S2))
+        self.assertEqual(R.entry_type(thrust, last + 1, 1, 1, S2), "continuation")
+        self.assertEqual(R.entry_type(pull, 200, 0, 1, S2), "pullback")
+        # towers_v1 never had the morning entry
+        self.assertIsNone(R.entry_type(thrust, 20, 0, 1, S))
+        self.assertEqual(R.entry_type(thrust, 20, 1, 1, S), "continuation")
+
+    def test_wave_gate_only_after_the_morning_window(self):
+        flat = flat_bars(120, 500.0)
+        last = R.minute_index("10:30")
+        self.assertFalse(R.wave_blocks(flat, 30, 1, S2))                   # 10:01: morning, never blocked
+        self.assertFalse(R.wave_blocks(flat, last, 1, S2))
+        self.assertTrue(R.wave_blocks(flat, last + 1, 1, S2))              # flat market after 10:30: blocked
+        up = [bar(500 + i * 0.07, 500 + (i + 1) * 0.07) for i in range(120)]   # +2.1 in 30 min = +0.41%
+        self.assertGreater(R.wave_move(up, 100, 1, 30), 0.35)
+        self.assertFalse(R.wave_blocks(up, 100, 1, S2))                    # a wave the trade's way: allowed
+        self.assertTrue(R.wave_blocks(up, 100, -1, S2))                    # puts against a rising fund: blocked
+        slow = [bar(500 + i * 0.04, 500 + (i + 1) * 0.04) for i in range(120)]  # +0.24% in 30 min
+        self.assertTrue(R.wave_blocks(slow, 100, 1, S2))
+        self.assertFalse(R.wave_blocks(flat, 100, 1, S))                   # towers_v1 has no wave gate
+
+    def test_small_profit_lock(self):
+        on = {k: True for k in R.TOGGLES}
+        p = self.pos()                                                     # paid 2.00
+        self.assertEqual(R.exit_check(p, 500.1, 2.10, 10, on, S2), (None, ""))        # +5%: hold
+        self.assertEqual(R.exit_check(p, 500.1, 2.13, 15, on, S2), (None, ""))        # +6.5%: hold
+        self.assertEqual(R.exit_check(p, 500.1, 2.10, 20, on, S2), (None, ""))        # back to +5%, never past 7%: hold
+        self.assertEqual(R.exit_check(p, 500.2, 2.16, 25, on, S2), (None, ""))        # +8%: past 7%, hold for more
+        self.assertEqual(R.exit_check(p, 500.2, 2.24, 30, on, S2), (None, ""))        # +12%: still holding
+        self.assertEqual(R.exit_check(p, 500.2, 2.12, 35, on, S2), (None, ""))        # +6%: above the 5% floor
+        self.assertEqual(R.exit_check(p, 500.2, 2.10, 40, on, S2), ("all", "profit lock"))   # back to +5%: sell
+        self.assertEqual(R.exit_check(self.pos(), 500.3, 2.30, 10, on, S2), ("all", "profit target"))  # +15%: sell
+        self.assertEqual(R.exit_check(self.pos(), 500.3, 2.29, 10, on, S2), (None, ""))
+        p = self.pos()
+        R.exit_check(p, 500.2, 2.20, 10, on, S2)
+        self.assertEqual(R.exit_check(p, 500.2, 1.98, 20, on, S2)[1], "profit lock")  # gapped through the floor: still sold
+        # the 5-minute limit and the stops come first, and the switch turns the lock off
+        self.assertEqual(R.exit_check(self.pos(), 500.3, 2.30, 300, on, S2)[1], "5-minute limit")
+        self.assertEqual(R.exit_check(self.pos(), 499.60, 1.90, 10, on, S2)[1], "stop")
+        off = dict(on, profit_lock=False)
+        self.assertEqual(R.exit_check(self.pos(), 500.3, 2.40, 10, off, S2), (None, ""))
+        # towers_v1 keeps its own locks
+        p = self.pos()
+        self.assertEqual(R.exit_check(p, 500.2, 2.30, 10, on, S), (None, ""))
+
+
 # ---------------------------------------------------------------------------
 # a pretend clock and broker
 # ---------------------------------------------------------------------------
@@ -305,7 +383,8 @@ class FakeBroker:
 
 
 class Harness:
-    def __init__(self, start, watch_only=False, seed=1, drift=None):
+    def __init__(self, start, watch_only=False, seed=1, drift=None, rule=None):
+        self.rule = rule or RULE
         self.tmp = tempfile.TemporaryDirectory()
         self.dir = Path(self.tmp.name)
         self.vault = self.dir / "vault"
@@ -334,7 +413,7 @@ class Harness:
             def entries(self, today, i):
                 seen.append(i)
                 return super().entries(today, i)
-        return Recording(self.api, RULE, vault=self.vault, toggles_file=self.toggles,
+        return Recording(self.api, self.rule, vault=self.vault, toggles_file=self.toggles,
                          now_fn=self.clock.now, sleep_fn=self.clock.sleep,
                          notify_fn=lambda t, b="": self.notes.append((t, b)))
 
@@ -438,6 +517,36 @@ class SessionTests(unittest.TestCase):
         # bars up to the last minute that had settled when everything was sold at 3:25 PM
         self.assertEqual(len(feed["towers"]["QQQ"]["series"]), R.minute_index(S["flat_at"]))
         self.assertEqual({u["id"] for u in feed["units"]}, {b["id"] for b in RULE["bots"]})
+
+    def test_full_paper_day_on_towers_v2(self):
+        h = Harness(TB.at(MON, "09:20"), rule=RULE2)
+        self.addCleanup(h.close)
+        h.jobs()
+        rows, sigs = h.trades(), h.signals()
+        self.assertTrue(all(r["rule"] == "towers_v2" for r in rows))
+        kinds = {r["entry_type"] for r in rows}
+        self.assertIn("momentum", kinds, "the morning window trades without a pullback")
+        morning_end = "10:30:59"
+        for r in rows:
+            if r["entry_type"] == "momentum":
+                self.assertGreaterEqual(r["entry_time"], "09:46:00", r)
+                self.assertLessEqual(r["entry_time"], morning_end, r)
+            self.assertLessEqual(int(r["hold_sec"]), S2["max_hold_seconds"] + S2["tick_seconds"] + 2, r)
+        gated = [s for s in sigs if s["reason"] == "wave gate"]
+        self.assertTrue(gated, "the wave gate skipped something on the pretend day")
+        self.assertTrue(all(s["time"] > morning_end for s in gated), "the wave gate never touches the morning")
+        for r in rows:                                     # every trade after 10:30 had a wave behind it
+            if r["entry_time"] > morning_end:
+                self.assertIn(r["entry_type"], ("pullback", "continuation"), r)
+        reasons = {r["exit_reason"] for r in rows}
+        self.assertTrue(reasons & {"profit lock", "profit target"}, reasons)
+        self.assertFalse(reasons & {"break-even", "lock half"}, "towers_v1 locks are not used")
+        for r in rows:
+            if r["exit_reason"] == "profit target":
+                self.assertGreaterEqual(float(r["pnl_pct"]), 0, r)
+        self.assertEqual(h.api.positions(), [], "nothing may be left open")
+        days = json.loads((h.vault / "days.json").read_text())
+        self.assertEqual((days[0]["rule"], days[0]["events"]), ("towers_v2", len(rows)))
 
     def test_watch_only_day_places_no_orders(self):
         h = Harness(TB.at(MON, "09:20"), watch_only=True)

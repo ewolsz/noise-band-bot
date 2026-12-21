@@ -1,4 +1,7 @@
-"""Scalp City towers: the trading rule in one place (towers_v1).
+"""Scalp City towers: the trading rule in one place (towers_v1 and towers_v2).
+
+Which version applies is decided by the settings in the rule file: towers_v2
+adds a morning momentum window, a wave gate and a small-profit lock.
 
 Pure functions on plain lists, so the rule can be tested without a broker.
 A session is up to 390 one-minute bars, index 0 = the 9:30 bar.
@@ -148,6 +151,39 @@ def triggers(bars: list, read: dict, i: int, d: int, s: dict):
     return {"pullback": run >= s["min_pullback_bars"], "run": run}
 
 
+def entry_type(trig: dict, i: int, last_win_dir: int, d: int, s: dict):
+    """Which kind of entry a trigger is for one bot. None = no entry.
+    towers_v2: until the bar ending at s['momentum_until'] a trigger needs no
+    pullback ('momentum'). After that, and always in towers_v1, an entry needs
+    a pullback, or follows a winning trade in the same direction."""
+    if trig["pullback"]:
+        return "pullback"
+    until = s.get("momentum_until")
+    if until and i <= minute_index(until):
+        return "momentum"
+    if s.get("continuation_after_win") and last_win_dir == d:
+        return "continuation"
+    return None
+
+
+def wave_move(bars: list, i: int, d: int, window: int = 30) -> float:
+    """The move over the last `window` minutes in the direction, in percent."""
+    j = max(0, i - window)
+    return d * (bars[i][3] - bars[j][3]) / bars[i][3] * 100.0 if bars[i][3] else 0.0
+
+
+def wave_blocks(bars: list, i: int, d: int, s: dict) -> bool:
+    """towers_v2 wave gate: after the morning window, no entry unless the fund
+    has moved at least s['wave_min_pct'] the trade's way over s['wave_window']
+    minutes. Never applies inside the morning window, or in towers_v1."""
+    if "wave_min_pct" not in s:
+        return False
+    until = s.get("momentum_until")
+    if until and i <= minute_index(until):
+        return False
+    return wave_move(bars, i, d, s.get("wave_window", 30)) < s["wave_min_pct"]
+
+
 def score(bars: list, read: dict, i: int, d: int, run: int, avg_open_range,
           others_agree: int, s: dict):
     """Likelihood score 0..100 and its parts. A points score, not a probability."""
@@ -246,7 +282,17 @@ def exit_check(pos: dict, u, bid, held_seconds: float, tg: dict, s: dict):
         if bid and (pos["entry_px"] - bid) * 100.0 * pos["qty"] >= pos["max_loss"]:
             return "all", "max loss"
 
-    if tg.get("profit_lock", True) and bid:
+    if tg.get("profit_lock", True) and bid and "lock_arm_gain" in s:
+        # towers_v2: small profits. Sell at the target; once the trade has been
+        # up by the arming gain, sell if it slips back to the floor.
+        e = pos["entry_px"]
+        gain, peak_gain = bid / e - 1.0, pos["peak_bid"] / e - 1.0
+        tiny = 1e-9                                        # 2.10 / 2.00 - 1 is 0.05000000000000004
+        if gain >= s["take_profit_gain"] - tiny:
+            return "all", "profit target"
+        if peak_gain >= s["lock_arm_gain"] - tiny and gain <= s["lock_floor_gain"] + tiny:
+            return "all", "profit lock"
+    elif tg.get("profit_lock", True) and bid:
         e = pos["entry_px"]
         peak_gain = pos["peak_bid"] / e - 1.0
         if peak_gain >= s["lock_at_gain"]:
