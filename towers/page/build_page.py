@@ -135,13 +135,14 @@ def look_round(s: str) -> str:
 
 
 def redesign(s: str) -> str:
-    """Evan, 21 December 2026 (after seeing the page): the pool table sits half a step
-    further back, towards the desk, so it no longer fills the bottom of the opening view
-    (it cannot go further without meeting the bed and the floor cushion); and every
+    """Evan, 21 December 2026 (after seeing the page): the pool table moves to the back
+    of the room, square to the window, in the clear space between the desk and the
+    server racks on the right (first half a step back; later the same day, at his
+    request, all the way to the back); and every
     tower has its windows lit, not only a tower that is ahead on the day. A winning day
     is still brighter, and a losing run dims the windows a little instead of putting
     most of them out. The roofs and the furniture are changed in extras.js and rooms.js."""
-    s = swap(s, "const pt=new THREE.Group(); pt.position.set(-2.6,0,1.2);", "const pt=new THREE.Group(); pt.position.set(-2.6,0,0.7);")
+    s = swap(s, "const pt=new THREE.Group(); pt.position.set(-2.6,0,1.2); pt.rotation.y=0.22;", "const pt=new THREE.Group(); pt.position.set(5.7,0,-5.7); pt.rotation.y=0;")
     s = swap(s, "const want = 0.6 + clamp(b.value/1600, -0.35, 1.5);", "const want = 0.85 + clamp(b.value/1600, 0, 1.25);")
     s = swap(s, "const cold = t.streak<=-2 ? Math.max(0.35, 1+0.2*(t.streak+1)) : 1;", "const cold = t.streak<=-2 ? 0.85 : 1;")
     return s

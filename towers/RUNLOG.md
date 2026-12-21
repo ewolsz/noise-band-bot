@@ -2,6 +2,15 @@
 
 Fixes and changes that are not rule changes go here, newest first. A change to any setting in the rule file is a new rule version instead.
 
+## 2026-12-21 (Mon, about 12:30 PM) — page: pool table to the back, tommy gun on the wall (no effect on trading)
+
+Evan's next request on the Sears Tower office. Page tooling only.
+
+- **Pool table** moved to the back of the room, square to the window, in the clear space between the desk and the server racks on the right (group at x 5.7, z -5.7, no turn; it was at x -2.6, z 0.7). Everything on and round it moves with it. A first try in the back-right corner overlapped the racks (x 7.7 to 8.9, z -5.5 to 0.5) and was corrected before publishing.
+- **Tommy gun** on a wooden board on the left wall over the piano, between the city flag and the Sears Tower poster (x -8.86, y 3.75, z 3.65), with a picture light, a small warm light and a brass plate reading "Chicago typewriter". Two earlier spots on the right wall were rejected: from the camera's orbit the gun sat behind the scale model, then behind the server racks.
+- **Checked** in a headless browser, from the camera's real orbit (it turns round a point in the front half of the room, at most 4.6 away): the table shows in the opening view, the gun shows when turning left. No page errors at desktop width (each office entered) or at phone width in light and dark. Not checked in Evan's own browser.
+- Built from the published page with `patch_live.py` (the Mac was off), as in the entry below.
+
 ## 2026-12-21 (Mon, during the session) — page: roofs, door, pool table, tower lights (no effect on trading)
 
 Evan's fifth round on the page, from screenshots he sent. Page tooling only; no bot code, rule, switch or workflow was touched.

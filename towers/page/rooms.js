@@ -141,6 +141,29 @@
       g.fillStyle='#ece8d8'; g.textAlign='center'; g.font='700 56px "Chakra Petch",system-ui,sans-serif'; g.fillText('HOUSE RULES', w/2, 92, w-60);
       g.font='500 32px "IBM Plex Mono",ui-monospace,monospace'; ['Call your shot','Loser racks','Winner buys the round','No drinks on the felt'].forEach((t,i)=>g.fillText(t, w/2, 164+i*54, w-60)); });
     add(bx(0.06,1.9,2.5), dkwood, -8.94,3.3,-2.7); add(new THREE.PlaneGeometry(2.4,1.8), glow(0xb4b4b4,{map:rulesT}), -8.9,3.3,-2.7).rotation.y=Math.PI/2;
+    // ----- a tommy gun on the left wall over the piano, between the flag and the poster (Evan, 21 December), on a wooden
+    // board with a picture light, and a brass plate: "Chicago typewriter"
+    const tg=new THREE.Group(); tg.position.set(-8.86,3.75,3.65); tg.rotation.y=Math.PI/2; tg.scale.setScalar(1.6); grp.add(tg);
+    const gunM=std(0x3a3f4a,{metalness:0.8, roughness:0.35, emissive:0x1c2028, emissiveIntensity:1.0});
+    const stockM=std(0x8a4a22,{roughness:0.55, emissive:0x3a1c0c, emissiveIntensity:1.0});
+    add(bx(1.3,0.62,0.04), std(0x5a3c22,{roughness:0.7, emissive:0x24160c, emissiveIntensity:0.9}), 0,-0.04,-0.06, tg);   // the board
+    for(const x of [-0.3,0.3]) add(bx(0.04,0.04,0.08), brass, x,-0.02,-0.01, tg);               // two pegs
+    add(bx(0.36,0.12,0.06), stockM, -0.45,-0.02,0.04, tg).rotation.z=0.08;                      // stock
+    add(bx(0.42,0.1,0.07), gunM, -0.06,0.02,0.04, tg);                                          // receiver
+    add(bx(0.06,0.14,0.05), stockM, -0.17,-0.09,0.04, tg).rotation.z=0.25;                      // pistol grip
+    add(bx(0.07,0.015,0.03), gunM, -0.07,-0.065,0.04, tg);                                      // trigger guard
+    add(bx(0.05,0.13,0.05), stockM, 0.17,-0.08,0.04, tg);                                       // front grip
+    add(cyl(0.11,0.11,0.06,20), gunM, 0.02,-0.12,0.04, tg).rotation.x=Math.PI/2;                // drum
+    add(cyl(0.03,0.03,0.24,6), brass, 0.02,-0.12,0.075, tg).rotation.x=Math.PI/2;               // drum hub
+    add(cyl(0.028,0.028,0.36,10), gunM, 0.33,0.03,0.04, tg).rotation.z=Math.PI/2;               // barrel
+    for(let x=0.2;x<=0.43;x+=0.032) add(cyl(0.042,0.042,0.012,12), gunM, x,0.03,0.04, tg).rotation.z=Math.PI/2;   // cooling fins
+    add(cyl(0.036,0.036,0.07,10), gunM, 0.53,0.03,0.04, tg).rotation.z=Math.PI/2;              // muzzle
+    add(bx(0.03,0.03,0.02), gunM, -0.22,0.085,0.04, tg);                                        // rear sight
+    const plateT=tex(512,96,1,1,(g,w,h)=>{ g.fillStyle='#8a6a2a'; g.fillRect(0,0,w,h); g.strokeStyle='#4a3410'; g.lineWidth=6; g.strokeRect(4,4,w-8,h-8);
+      g.fillStyle='#1c1206'; g.textAlign='center'; g.textBaseline='middle'; g.font='700 40px "Chakra Petch",system-ui,sans-serif'; g.fillText('CHICAGO TYPEWRITER', w/2, h/2+2, w-40); });
+    add(new THREE.PlaneGeometry(0.72,0.135), glow(0xb4b4b4,{map:plateT}), 0,-0.29,-0.035, tg);
+    add(bx(0.7,0.04,0.06), brass, 0,0.36,0.05, tg); add(bx(0.62,0.012,0.04), glow(0xffe2a6), 0,0.34,0.07, tg);   // picture light
+    const gunL=new THREE.PointLight(0xffd9a0, 4, 2.6, 2); gunL.position.set(0,0.25,0.55); tg.add(gunL);
     return (dt,T)=>{
       jtubes.forEach((m,i)=>{ m.material.color.setHSL((T*0.07+i*0.11)%1, 0.85, 0.58); });
       neonM.color.setScalar(Math.sin(T*23)>0.96 || Math.sin(T*1.3)>0.985 ? 0.45 : 1);
