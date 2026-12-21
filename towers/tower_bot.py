@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Scalp City towers: momentum trading of same-day options on QQQ, SPY and IWM,
-on an Alpaca PAPER account. Rule file: towers/rules/towers_v3.json.
+on an Alpaca PAPER account. Rule file: towers/rules/towers_v2.json.
 
     python3 towers/tower_bot.py session        # wait for the session, trade it, wrap up the day
     python3 towers/tower_bot.py status         # account, positions, switches
@@ -49,7 +49,12 @@ import tower_rules as R  # noqa: E402
 ET = ZoneInfo("America/New_York")
 TRADING_URL = "https://paper-api.alpaca.markets"     # paper. Do not change.
 DATA_URL = "https://data.alpaca.markets"
-RULE_FILE = HERE / "rules" / "towers_v3.json"
+RULE_FILE = HERE / "rules" / "towers_v2.json"
+# A held rule version, followed beside each live trade (Evan, 21 December 2026: "hold
+# towers v3 ... test it compared to v2's results but let v2 do the actual run"). It
+# places no orders and changes nothing the live rule does; each trade's note says
+# whether it would have sold first.
+SHADOW_FILE = HERE / "rules" / "towers_v3.json"
 TOGGLES_FILE = HERE / "config" / "toggles.json"
 VAULT = HERE / "vault"
 TAG = "tw"
@@ -299,10 +304,14 @@ class Tower:
 class Engine:
     def __init__(self, api, rule: dict | None = None, vault: Path = VAULT,
                  toggles_file: Path = TOGGLES_FILE, now_fn=now_et, sleep_fn=_time.sleep,
-                 notify_fn=notify, fetch_toggles=None):
+                 notify_fn=notify, fetch_toggles=None, shadow="auto"):
         self.api = api
+        if shadow == "auto":                               # the real bot follows the held version; tests say which
+            shadow = load_rule(SHADOW_FILE) if rule is None and SHADOW_FILE.exists() else None
         self.rule = rule or load_rule()
         self.S = self.rule["settings"]
+        self.shadow = shadow if shadow and shadow["rule"] != self.rule["rule"] else None
+        self.shadow_caps = {b["id"]: b.get("loss_cap_pct") for b in self.shadow["bots"]} if self.shadow else {}
         self.vault = Path(vault)
         self.toggles_file = Path(toggles_file)
         self.now, self.sleep, self.notify = now_fn, sleep_fn, notify_fn
@@ -638,6 +647,10 @@ class Engine:
                  "loss_cap": b.loss_cap,
                  "opened": self.now(), "proceeds": 0.0, "sold": 0, "score": sc, "parts": parts,
                  "etype": etype, "level": t.read["level"], "entry_bid": bid, "entry_ask": ask, "note": ""}
+        if self.shadow:                                    # the same trade as the held version would see it
+            b.pos["shadow"] = {"out": None, "pos": {
+                "d": d, "entry_u": u, "best_u": u, "entry_px": px, "qty": fq, "gap": gap, "max_loss": budget,
+                "peak_bid": px, "half_sold": False, "loss_cap": self.shadow_caps.get(b.id)}}
         self.log(b.id, f"Bought {fq} x {contract} at ${px:.2f} ({'calls' if d > 0 else 'puts'}, "
                        f"{etype}, score {sc}). {t.symbol} {u:.2f}, stop gap {gap:.2f}.", "in")
 
@@ -665,10 +678,32 @@ class Engine:
             else:
                 secs = (self.now() - p["opened"]).total_seconds()
                 action, reason = R.exit_check(p, u, bid, secs, self.tg(b.tower, b.id), self.S)
+                if action is None:
+                    self.shadow_look(b, u, bid, secs)
             if action == "all":
                 self.sell(today, b, p["qty"], reason, bid, ask, u)
             elif action == "half":
                 self.sell(today, b, p["qty"] // 2, reason, bid, ask, u)
+
+    def shadow_look(self, b: Bot, u, bid, secs):
+        """The held rule version on a trade the live rule is still holding: note the first
+        moment it would have sold. No order is placed and the live trade is not touched."""
+        sh = b.pos.get("shadow") if self.shadow else None
+        if not sh or sh["out"]:
+            return
+        try:
+            action, reason = R.exit_check(sh["pos"], u, bid, secs, self.tg(b.tower, b.id), self.shadow["settings"])
+            if action:
+                gain = f"{(bid / sh['pos']['entry_px'] - 1.0) * 100:+.1f}%" if bid else "no-quote"
+                sh["out"] = f"{reason} at {int(secs)}s {gain}"
+        except Exception as e:                             # never let the comparison disturb a live trade
+            sh["out"] = "not followed"
+            print(f"[{self.shadow['rule']} not followed on {b.id}: {str(e)[:120]}]", flush=True)
+
+    def shadow_note(self, p: dict) -> str:
+        if not self.shadow or "shadow" not in p:
+            return ""
+        return f"{self.shadow['rule']}: {p['shadow']['out'] or 'same'}"
 
     def sell(self, today, b: Bot, qty, reason, bid, ask, u):
         p = b.pos
@@ -718,7 +753,7 @@ class Engine:
             "max_loss": f"{p['max_loss']:.2f}", "entry_bid": p["entry_bid"], "entry_ask": p["entry_ask"],
             "exit_bid": bid or "", "exit_ask": ask or "",
             "toggles": json.dumps(self.tg(b.tower, b.id), separators=(",", ":")),
-            "note": "; ".join(x for x in (R.path_note(p), p["note"]) if x)})
+            "note": "; ".join(x for x in (R.path_note(p), self.shadow_note(p), p["note"]) if x)})
         b.day_pnl += pnl
         b.last_win_dir = p["d"] if pnl > 0 else 0
         b.pos = None

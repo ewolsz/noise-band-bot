@@ -10,22 +10,22 @@ Momentum trading of same-day options on QQQ, SPY and IWM, on an Alpaca **paper**
 | SPY | SPY | Moderate | 2% | 1.5 | $10,000 |
 | IWM | IWM | Moderate | 2% | 1.5 | $10,000 |
 
-## The rule (towers_v3, from 22 December 2026)
+## The rule (towers_v2, from 21 December 2026; towers_v3 is held)
 
-The full rule, its settings and its pass mark are in `towers/rules/towers_v3.json`, written before its first trade. towers_v1 (15 to 18 December 2026, 195 paper trades) and towers_v2 (21 December 2026, 106 paper trades) are kept in `towers/rules/towers_v1.json` and `towers_v2.json`. In short:
+The full rule, its settings and its pass mark are in `towers/rules/towers_v2.json`, written before its first trade. towers_v1 (15 to 18 December 2026, 195 paper trades) is kept in `towers/rules/towers_v1.json`. towers_v3 (`towers/rules/towers_v3.json`) was written on 21 December 2026 and held by Evan the same evening: the bot trades towers_v2 and only follows towers_v3 beside each trade (see point 5). In short:
 
 1. 9:30 to 9:45 New York time: the opening range and the day's level (the volume-weighted average price of those 15 minutes).
 2. Direction: above the level buys calls, below buys puts. It is re-read on every 5-minute close.
 3. Entry, 9:45 to 10:30: no pullback needed; a 1-minute close beyond the prior bar in the day's direction (logged as `momentum`). After 10:30: a pullback of at least two 1-minute bars, then a 1-minute close back beyond the prior bar; after a winning trade a bot may re-enter without a new pullback. (A wave gate for entries after 10:30 is written and tested but held back; it is not in this version.)
 4. A 0 to 100 score sets size and stop distance; below 45 is skipped.
-5. Exits: the loss cap (new in v3: sell when the option is down 3% for QQQ, 5% for QQQ OG, 7% for QQQ Trend, 5% for SPY and IWM, measured on the bid against the price paid), then the stop and trailing stop on the underlying, the small-profit lock (sell at +15%; once up 7% or more, sell 2 points below the best gain; once up 5% but never 7%, sell as soon as it drops below 5%), the 90-second rule (new in v3: a trade still open after 90 seconds that has never been up 5% is sold), and never longer than 5 minutes. Each trade's note in the Vault holds its best gain, its worst dip, and its gain at 60 and 90 seconds.
+5. Exits: stop, trailing stop, the small-profit lock (sell at +15%; once up 7% or more, sell 2 points below the best gain; once up 5% but never 7%, sell as soon as it drops below 5%), and never longer than 5 minutes. Each trade's note in the Vault holds its path on the bid against the price paid (best gain, worst dip, gain at 60 and 90 seconds) and what the held towers_v3 would have done with the same trade: `towers_v3: same`, or the exit it adds and when, for example `towers_v3: loss cap at 23s -5.4%` (a loss cap of 3% for QQQ, 5% for QQQ OG, 7% for QQQ Trend, 5% for SPY and IWM) or `towers_v3: 90-second rule at 90s +1.2%` (a trade still open after 90 seconds that has never been up 5%). The gain shown is at the quoted bid, not a fill. Following towers_v3 places no orders.
 6. Each bot stops for the day at a 5% loss. No new entries after 3:10 PM; everything sold by 3:25 PM.
 
 ## Files
 
 | File | What it is |
 |---|---|
-| `towers/rules/towers_v3.json` | The rule the bot trades, with its settings and pass mark. Changing a setting means a new version file and a new trade count. `towers_v1.json` and `towers_v2.json` are the earlier versions, kept for the record. |
+| `towers/rules/towers_v2.json` | The rule the bot trades, with its settings and pass mark. Changing a setting means a new version file and a new trade count. `towers_v1.json` is the first version, kept for the record. `towers_v3.json` is held: followed beside each trade, not traded. |
 | `towers/config/toggles.json` | The switches: seven per tower, plus `watch_only` and `all_stop`. |
 | `towers/tower_rules.py` | The rule as code (no broker needed). |
 | `towers/tower_bot.py` | The engine: Alpaca paper orders, the session loop, the Vault. |

@@ -2,6 +2,16 @@
 
 Fixes and changes that are not rule changes go here, newest first. A change to any setting in the rule file is a new rule version instead.
 
+## 2026-12-21 (Mon, about 7:30 PM) — towers_v3 held before any trade; towers_v2 keeps trading (Evan)
+
+Evan, the same evening: "Lets hold towers v3 and refine it throughout the week, test it compared to v2's results but let v2 do the actual run ... i want v2 running for the rest of the week, and as we refine v3 and get ready to implement it next week."
+
+- **The bot trades towers_v2 again** (`RULE_FILE`), and the page's data build reads `towers_v2.json`. towers_v3 never placed a trade. The entry below describes it as in place for Tuesday; this entry replaces that.
+- **towers_v3 is followed beside each trade, on paper only** (`SHADOW_FILE`, `Engine.shadow_look`). While towers_v2 holds a trade, the towers_v3 exits are checked on the same prices; the first moment towers_v3 would have sold is written in the trade's note (`towers_v3: loss cap at 23s -5.4%`), or `towers_v3: same` when it would have ended as towers_v2 did. It places no order and cannot change a towers_v2 trade: a test runs the same pretend day with and without it and requires identical trades and the same number of orders; an error while following is caught and noted.
+- **The path note stays** (best gain, worst dip, gain at 60 and 90 seconds). Not a rule change.
+- **What the comparison does not show:** the gain is at the quoted bid, not a fill (sales into a falling price filled a median 2.6% lower on 21 December); and after an earlier exit towers_v3 could have re-entered sooner, which is not followed.
+- Self-check 39 of 39 (two new tests failed on the old code). The job waiting on towers_v3 was cancelled and a fresh one started.
+
 ## 2026-12-21 (Mon evening) — towers_v3 in place for Tuesday 22 December (a rule change, at Evan's instruction)
 
 Recorded here because it changes which rule file the bot reads; the rule itself, its pass mark and its limits are in `towers/rules/towers_v3.json`.

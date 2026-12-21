@@ -25,10 +25,10 @@ ET = TB.ET
 V1_FILE = ROOT / "towers" / "rules" / "towers_v1.json"
 RULE = TB.load_rule(V1_FILE)          # the first rule version: its code paths stay tested
 S = RULE["settings"]
-V2_FILE = ROOT / "towers" / "rules" / "towers_v2.json"
-RULE2 = TB.load_rule(V2_FILE)         # the second rule version (21 December 2026 only)
+V3_FILE = ROOT / "towers" / "rules" / "towers_v3.json"
+RULE2 = TB.load_rule()                # the rule the bot trades (towers_v2)
 S2 = RULE2["settings"]
-RULE3 = TB.load_rule()                # the rule the bot trades now (towers_v3)
+RULE3 = TB.load_rule(V3_FILE)         # held by Evan on 21 December 2026: followed beside each trade, places no orders
 S3 = RULE3["settings"]
 
 
@@ -275,7 +275,13 @@ class V3Tests(unittest.TestCase):
         p.update(kw)
         return p
 
-    def test_the_bot_trades_towers_v3_with_evans_numbers(self):
+    def test_the_bot_trades_towers_v2_and_only_follows_towers_v3(self):
+        self.assertEqual(TB.RULE_FILE.name, "towers_v2.json")
+        self.assertEqual(TB.SHADOW_FILE.name, "towers_v3.json")
+        self.assertEqual(TB.load_rule()["rule"], "towers_v2")
+        self.assertIn("Held by Evan", RULE3["status"])
+
+    def test_towers_v3_keeps_evans_numbers(self):
         self.assertEqual(RULE3["rule"], "towers_v3")
         self.assertTrue(RULE3["paper"])
         caps = {b["id"]: b["loss_cap_pct"] for b in RULE3["bots"]}
@@ -490,8 +496,9 @@ class FakeBroker:
 
 
 class Harness:
-    def __init__(self, start, watch_only=False, seed=1, drift=None, rule=None):
+    def __init__(self, start, watch_only=False, seed=1, drift=None, rule=None, shadow=None):
         self.rule = rule or RULE
+        self.shadow = shadow
         self.tmp = tempfile.TemporaryDirectory()
         self.dir = Path(self.tmp.name)
         self.vault = self.dir / "vault"
@@ -520,7 +527,7 @@ class Harness:
             def entries(self, today, i):
                 seen.append(i)
                 return super().entries(today, i)
-        return Recording(self.api, self.rule, vault=self.vault, toggles_file=self.toggles,
+        return Recording(self.api, self.rule, shadow=self.shadow, vault=self.vault, toggles_file=self.toggles,
                          now_fn=self.clock.now, sleep_fn=self.clock.sleep,
                          notify_fn=lambda t, b="": self.notes.append((t, b)))
 
@@ -684,6 +691,36 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(h.api.positions(), [], "nothing may be left open")
         days = json.loads((h.vault / "days.json").read_text())
         self.assertEqual((days[0]["rule"], days[0]["events"]), ("towers_v3", len(rows)))
+
+    def test_towers_v3_is_followed_beside_towers_v2_without_changing_a_trade(self):
+        plain = Harness(TB.at(MON, "09:20"), rule=RULE2)
+        self.addCleanup(plain.close)
+        plain.jobs()
+        h = Harness(TB.at(MON, "09:20"), rule=RULE2, shadow=RULE3)
+        self.addCleanup(h.close)
+        h.jobs()
+        rows, base = h.trades(), plain.trades()
+        self.assertTrue(rows)
+        strip = lambda rs: [{k: v for k, v in r.items() if k != "note"} for r in rs]
+        self.assertEqual(strip(rows), strip(base), "following towers_v3 changes no trade")
+        self.assertEqual(len(h.api.orders_), len(plain.api.orders_), "and places no order")
+        self.assertTrue(all(r["rule"] == "towers_v2" for r in rows))
+        self.assertFalse(any("towers_v3" in r["note"] for r in base))
+        early = 0
+        for r in rows:
+            v3 = r["note"].split("towers_v3: ")[1]
+            if v3 == "same":
+                continue
+            early += 1
+            why, _, secs, gain = v3.rsplit(" ", 3)
+            self.assertIn(why, ("loss cap", "90-second rule"), r)          # the only exits towers_v3 adds
+            self.assertLessEqual(int(secs.rstrip("s")), int(r["hold_sec"]), r)
+            if why == "90-second rule":
+                self.assertGreaterEqual(int(secs.rstrip("s")), S3["hover_seconds"], r)
+            else:
+                cap = next(b["loss_cap_pct"] for b in RULE3["bots"] if b["id"] == r["bot"])
+                self.assertLessEqual(float(gain.rstrip("%")), -cap * 100 + 0.05, r)
+        self.assertTrue(0 < early < len(rows), "some trades end earlier under towers_v3, some the same")
 
     def test_watch_only_day_places_no_orders(self):
         h = Harness(TB.at(MON, "09:20"), watch_only=True)
