@@ -2,6 +2,18 @@
 
 Fixes and changes that are not rule changes go here, newest first. A change to any setting in the rule file is a new rule version instead.
 
+## 2026-12-21 (Mon, during the session) — page: roofs, door, pool table, tower lights (no effect on trading)
+
+Evan's fifth round on the page, from screenshots he sent. Page tooling only; no bot code, rule, switch or workflow was touched.
+
+- **Seton Hall roof (crooked).** Cause: the roof was a four-sided cone turned 45 degrees and then stretched, which sheared it into a diamond that sat askew on the hall. It is now a roof with a ridge built to the hall's own width and depth (`hipRoof` in `extras.js`). The house in the New Jersey yard had the same fault and has the same fix.
+- **One World Trade Center office.** The two cube chairs and glass table added on 21 December stood in front of the door (door: x 4.1 to 6.9 on the front wall). They moved along the wall to x -0.7 and 2.0, and the floor lamp moved into the corner (x 8.45).
+- **Sears Tower office.** The pool table sits 0.5 further back (z 1.2 to 0.7). It cannot go further: the bed's foot, the bedside spot and the floor cushion are behind it. Added round it, for a more lived-in room: a warm light over the felt, a second cue against the rail, chalk, two glasses, a stool with a jacket, and "House rules" chalked on the left wall.
+- **Tower lights.** Every tower's windows are lit. Before, the window light fell to 0.25 for a tower behind on the day and a losing run cut it by up to 65%, so on the 18 December record the windows read 0.70 (QQQ), 0.47 (SPY) and 0.09 (IWM). Now the floor is 0.85, a winning day is still brighter (up to 2.1), and a losing run dims by 15%: 1.67, 1.18 and 0.68 on the same record. (`redesign` in `build_page.py`.)
+- **Asked for and not done:** a Death Star in the sky (a film studio's design is not drawn).
+- **How it was built.** Evan's design file is on his Mac, which was off, so the page was made from the published page with `patch_live.py`: the published page holds `extras.js` and the `rooms.js` snippets word for word, so the old text was swapped for the new and `redesign` applied. A diff of the result against the published page shows only these changes. To confirm when the Mac is on: rebuild with `build_page.py` from `design.html` and compare with the published `index.html`.
+- **Checked** in a headless browser: no page errors at desktop width (each of the three offices entered and left, Desk opened) or at phone width in light and dark, no sideways scroll, no bad text; pictures taken of the hall from three sides, the yard, the door from two angles, and the Sears Tower room from four. Not checked in Evan's own browser.
+
 ## 2026-12-21 (Mon, before the open) — offices turn a full circle (no effect on trading)
 
 Evan's fourth round on the page:

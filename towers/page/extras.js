@@ -2,6 +2,15 @@
   // Four more things to find. Built like the finds above: small, dim, and they
   // each do something when tapped.
 
+  // a roof with a ridge, square to the walls it sits on: w by d at the eaves, h high.
+  // (The first roofs were four-sided cones turned 45 degrees and then stretched, which
+  // sheared them into a diamond that sat crooked on the building.)
+  const hipRoof=(w,d,h)=>{ const r=Math.max(0,(w-d)/2), x=w/2, z=d/2;
+    const A=[-x,0,-z], B=[x,0,-z], C=[x,0,z], D=[-x,0,z], E=[-r,h,0], F=[r,h,0];
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([D,C,F, D,F,E, B,A,E, B,E,F, A,D,E, C,B,F].flat(2), 3));
+    g.computeVertexNormals(); return g; };
+
   // 14. the stadium becomes a football ground in Buffalo's colours: a canopy over
   // the stands, an outer wall, goalposts, and a sign that faces the towers
   const stadSilver=stdM(0xc9d3e6,{emissive:0x4a5674,emissiveIntensity:0.55, side:THREE.DoubleSide, metalness:0.6, roughness:0.4});
@@ -58,7 +67,7 @@
   const yard=face(new THREE.Group(), Q.pool);
   part(yard, em(0x14301f,0x0a2014,0.5), 34,0.3,27, 0,0.15,0);                       // the lawn
   part(yard, em(0x8a7a66,0x3a3026,0.5), 14,6,8, -7,3.3,-8);                         // the house
-  const houseRoof=prim(yard, new THREE.CylinderGeometry(0.01,6.2,3.4,4), em(0x3a2a2a,0x1a1010,0.5), -7,8,-8); houseRoof.rotation.y=Math.PI/4; houseRoof.scale.set(1.62,1,0.96);
+  prim(yard, hipRoof(14.8,8.8,3.2), em(0x3a2a2a,0x1a1010,0.5), -7,6.3,-8);
   for(const x of [-11,-7,-3]) part(yard, lit(0xd9b77a), 1.4,1.4,0.1, x,3.6,-3.95);
   part(yard, em(0xcfd6ee,0x5a6288,0.5), 14.4,0.5,9.4, 6,0.35,4);                    // the pool's edge
   part(yard, lit(0x12637c), 12.8,0.2,7.8, 6,0.56,4);                                // the water
@@ -82,7 +91,7 @@
   const hallStone=em(0x8f8a7c,0x3a3830,0.5), hallSlate=em(0x3b4252,0x1a1e2a,0.5), hallWin=lit(0xd9c48a);
   part(hallLot, em(0x122a1c,0x08180f,0.5), 32,0.3,24, 0,0.15,0);                    // the green
   part(hallLot, hallStone, 22,10,10, 0,5.2,-3);                                     // the hall
-  const hallRoof=prim(hallLot, new THREE.CylinderGeometry(0.01,7.6,4,4), hallSlate, 0,12.2,-3); hallRoof.rotation.y=Math.PI/4; hallRoof.scale.set(2.05,1,0.94);
+  prim(hallLot, hipRoof(22.8,10.8,4.2), hallSlate, 0,10.2,-3);
   part(hallLot, hallStone, 5,19,5, 0,9.7,0.4);                                      // the tower, with an open belfry
   for(const [x,z] of [[-2.2,-1.8],[2.2,-1.8],[-2.2,2.6],[2.2,2.6]]) part(hallLot, hallStone, 0.6,3.2,0.6, x,20.8,z);
   part(hallLot, hallStone, 5.4,0.5,5.4, 0,22.6,0.4);

@@ -63,6 +63,7 @@ def build(design: str, data: dict | None) -> str:
     s = extras(s)
     s = rooms(s)
     s = look_round(s)
+    s = redesign(s)
     if data is not None:
         blob = json.dumps(data, separators=(",", ":")).replace("<", "\\u003c")
         s = swap(s, '<script type="importmap">', "<script>window.__DATA__=" + blob + ";</script>\n\n"
@@ -130,6 +131,19 @@ def look_round(s: str) -> str:
              "  { const v=room==='vault';   // a tower's office turns all the way round; the Vault keeps its half circle\n"
              "    officeControls.minDistance=v?4.5:2.6; officeControls.maxDistance=v?10.4:4.6;\n"
              "    officeControls.minAzimuthAngle=v?-1.05:-Infinity; officeControls.maxAzimuthAngle=v?1.05:Infinity; }")
+    return s
+
+
+def redesign(s: str) -> str:
+    """Evan, 21 December 2026 (after seeing the page): the pool table sits half a step
+    further back, towards the desk, so it no longer fills the bottom of the opening view
+    (it cannot go further without meeting the bed and the floor cushion); and every
+    tower has its windows lit, not only a tower that is ahead on the day. A winning day
+    is still brighter, and a losing run dims the windows a little instead of putting
+    most of them out. The roofs and the furniture are changed in extras.js and rooms.js."""
+    s = swap(s, "const pt=new THREE.Group(); pt.position.set(-2.6,0,1.2);", "const pt=new THREE.Group(); pt.position.set(-2.6,0,0.7);")
+    s = swap(s, "const want = 0.6 + clamp(b.value/1600, -0.35, 1.5);", "const want = 0.85 + clamp(b.value/1600, 0, 1.25);")
+    s = swap(s, "const cold = t.streak<=-2 ? Math.max(0.35, 1+0.2*(t.streak+1)) : 1;", "const cold = t.streak<=-2 ? 0.85 : 1;")
     return s
 
 

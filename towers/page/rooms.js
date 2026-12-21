@@ -126,6 +126,21 @@
     add(bx(0.13,0.03,0.19), std(0xf0f0f0,{emissive:0x8a8a8a, emissiveIntensity:0.7}), 2.85,1.54,5.22);
     const kegM=std(0x9aa0b0,{metalness:0.85, roughness:0.4, emissive:0x24262e, emissiveIntensity:0.8});
     for(const [x,z] of [[7.9,7.0],[7.15,7.15]]){ add(cyl(0.36,0.36,0.9,16), kegM, x,0.45,z); for(const y of [0.2,0.7]) add(cyl(0.375,0.375,0.05,16), steel, x,y,z); }
+    // ----- a game in progress (Evan, 21 December): a warm light over the felt, a second
+    // cue against the rail, chalk, two glasses, a stool with a jacket over it, and the
+    // house rules chalked up on the left wall
+    const tableL=new THREE.PointLight(0xffd9a0, 9, 6.5, 2); tableL.position.set(0,2.45,0); pt.add(tableL);
+    const cue2=add(cyl(0.02,0.03,2.1,6), std(0xb58a4a,{emissive:0x3a2a12, emissiveIntensity:0.6}), 0.95,1.0,0.927, pt); cue2.rotation.x=-0.313;   // foot on the floor, resting on the rail
+    add(bx(0.07,0.06,0.07), std(0x3f7fd0,{roughness:0.9, emissive:0x14305a, emissiveIntensity:0.9}), -0.55,1.11,0.81, pt);        // chalk
+    const whisky=std(0xb8742a,{transparent:true, opacity:0.85, roughness:0.1, emissive:0x5a3210, emissiveIntensity:0.9});
+    for(const x of [0.25,0.5]) add(cyl(0.05,0.045,0.12,8), whisky, x,1.14,-0.81, pt);
+    add(cyl(0.28,0.28,0.1,14), leather, -0.6,1.05,1.5, pt); add(cyl(0.04,0.04,1.0,6), chrome, -0.6,0.5,1.5, pt); add(cyl(0.24,0.24,0.04,12), chrome, -0.6,0.02,1.5, pt);
+    const coat=std(0x2c3550,{roughness:0.95, emissive:0x0e1220, emissiveIntensity:0.9});
+    add(bx(0.52,0.07,0.46), coat, -0.6,1.135,1.5, pt); add(bx(0.52,0.46,0.06), coat, -0.6,0.92,1.75, pt);
+    const rulesT=tex(512,384,1,1,(g,w,h)=>{ g.fillStyle='#14231b'; g.fillRect(0,0,w,h); g.strokeStyle='#8a6a3a'; g.lineWidth=14; g.strokeRect(7,7,w-14,h-14);
+      g.fillStyle='#ece8d8'; g.textAlign='center'; g.font='700 56px "Chakra Petch",system-ui,sans-serif'; g.fillText('HOUSE RULES', w/2, 92, w-60);
+      g.font='500 32px "IBM Plex Mono",ui-monospace,monospace'; ['Call your shot','Loser racks','Winner buys the round','No drinks on the felt'].forEach((t,i)=>g.fillText(t, w/2, 164+i*54, w-60)); });
+    add(bx(0.06,1.9,2.5), dkwood, -8.94,3.3,-2.7); add(new THREE.PlaneGeometry(2.4,1.8), glow(0xb4b4b4,{map:rulesT}), -8.9,3.3,-2.7).rotation.y=Math.PI/2;
     return (dt,T)=>{
       jtubes.forEach((m,i)=>{ m.material.color.setHSL((T*0.07+i*0.11)%1, 0.85, 0.58); });
       neonM.color.setScalar(Math.sin(T*23)>0.96 || Math.sin(T*1.3)>0.985 ? 0.45 : 1);
@@ -152,12 +167,12 @@
       add(bx(0.045,0.26,0.02), blackM, 0,0.13,0, hh); add(bx(0.03,0.4,0.02), blackM, 0,0.2,0, mm); clockHands.push({hh,mm,off});
       const lab=tex(256,64,1,1,(g,w,h)=>{ g.fillStyle='#0a0f24'; g.fillRect(0,0,w,h); g.fillStyle='#cfd6ee'; g.font='600 30px "IBM Plex Mono",ui-monospace,monospace'; g.textAlign='center'; g.textBaseline='middle'; g.fillText(city, w/2, h/2+2); });
       add(new THREE.PlaneGeometry(1.0,0.25), glow(0xc8c8c8,{map:lab}), x,3.5,7.55).rotation.y=Math.PI; });
-    for(const x of [2.0,4.7]){ const s=x<3?1:-1;                                                 // two cube chairs facing each other
+    for(const [x,s] of [[-0.7,1],[2.0,-1]]){                                                     // two cube chairs facing each other, clear of the door (x 4.1 to 6.9)
       add(bx(1.3,0.42,1.3), whiteM, x,0.55,5.7); add(bx(0.24,0.95,1.3), whiteM, x-s*0.55,0.95,5.7);
       add(bx(1.36,0.06,1.36), chrome, x,0.31,5.7); for(const dx of [-0.6,0.6]) for(const dz of [-0.6,0.6]) add(cyl(0.03,0.03,0.3,6), chrome, x+dx,0.15,5.7+dz); }
-    add(cyl(0.55,0.55,0.05,24), std(0x9fc4ff,{transparent:true, opacity:0.35, roughness:0.05}), 3.35,0.6,5.7); add(cyl(0.05,0.2,0.58,10), chrome, 3.35,0.29,5.7);
-    add(cyl(0.04,0.04,4.4,8), chrome, 7.9,2.2,7.1); add(cyl(0.34,0.34,0.05,16), chrome, 7.9,0.03,7.1);       // a floor lamp by the door
-    add(sph(0.3,16,12), glow(0xfff1d6), 7.9,4.55,7.1);
+    add(cyl(0.55,0.55,0.05,24), std(0x9fc4ff,{transparent:true, opacity:0.35, roughness:0.05}), 0.65,0.6,5.7); add(cyl(0.05,0.2,0.58,10), chrome, 0.65,0.29,5.7);
+    add(cyl(0.04,0.04,4.4,8), chrome, 8.45,2.2,7.1); add(cyl(0.34,0.34,0.05,16), chrome, 8.45,0.03,7.1);     // a floor lamp in the corner, clear of the door
+    add(sph(0.3,16,12), glow(0xfff1d6), 8.45,4.55,7.1);
     const lobbyTick=(dt,T)=>{ const [h,m]=clockStr(simT).split(':').map(Number); if(!Number.isFinite(h)||!Number.isFinite(m)) return;
       // the three faces read the same shift clock, moved on by each city's hours ahead of New York
       for(const c of clockHands){ c.mm.rotation.z=m/60*Math.PI*2; c.hh.rotation.z=(((h+c.off)%12)+m/60)/12*Math.PI*2; } };
