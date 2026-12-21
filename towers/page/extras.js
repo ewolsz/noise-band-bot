@@ -26,9 +26,11 @@
   // 15. a duel on a rooftop: the bull and the bear settle it with candlesticks,
   // a green candle against a red one
   const duelLot=face(new THREE.Group(), Q.duel);
-  duelLot.add(block(20,52,20));
-  part(duelLot, em(0x10173f), 20.8,0.5,20.8, 0,52.25,0);
-  const duelSign=textPanel('BULL v BEAR', 13, 2.6, '#f4f6ff', '#3df0ad'); duelSign.position.set(0,44,10.1); duelLot.add(duelSign);
+  duelLot.add(block(20,46,20));
+  part(duelLot, em(0x10173f), 20.8,0.5,20.8, 0,46.25,0);
+  const duelGlow=new THREE.Mesh(new THREE.TorusGeometry(8.6,0.16,5,48), lit(0xcfd6ee)); duelGlow.rotation.x=Math.PI/2; duelGlow.position.y=46.6; duelLot.add(duelGlow);
+  const duelSign=textPanel('BULL v BEAR', 17, 3.4, '#f4f6ff', '#3df0ad'); duelSign.position.set(0,37,10.1); duelLot.add(duelSign);
+  const duelRing=new THREE.Group(); duelRing.position.y=46.5; duelRing.scale.setScalar(2.4); duelLot.add(duelRing);
   const mkFighter=(body, glow, horns)=>{ const f=new THREE.Group();
     part(f, body, 1.5,2.1,1.0, 0,2.55,0);                                          // chest
     for(const x of [-0.42,0.42]) part(f, body, 0.5,1.5,0.6, x,0.75,0);             // legs
@@ -43,11 +45,11 @@
     part(blade, lit(glow), 0.36,1.8,0.36, 0,1.8,0);                                // the candle
     return {f, arm, blade}; };
   const bullF=mkFighter(em(0xd9a43a,0x8a5a10,0.8), 0x3df0ad, true), bearF=mkFighter(em(0x7a4a2a,0x3a1c0a,0.8), 0xff3f5e, false);
-  bullF.f.position.set(-2.5,52.5,0); bullF.f.rotation.y=Math.PI/2;                 // facing each other across the roof
-  bearF.f.position.set(2.5,52.5,0);  bearF.f.rotation.y=-Math.PI/2;
+  bullF.f.position.set(-2.5,0,0); bullF.f.rotation.y=Math.PI/2;                    // facing each other across the roof
+  bearF.f.position.set(2.5,0,0);  bearF.f.rotation.y=-Math.PI/2;
   bullF.arm.rotation.x=0.9; bearF.arm.rotation.x=0.9;
-  duelLot.add(bullF.f, bearF.f);
-  const duelSpark=prim(duelLot, S8(0.32), lit(0xfff3c4), 0,56.4,0.9); duelSpark.visible=false;
+  duelRing.add(bullF.f, bearF.f);
+  const duelSpark=prim(duelRing, S8(0.32), lit(0xfff3c4), 0,3.9,0.9); duelSpark.visible=false;
   scene.add(egg(duelLot,'duel'));
   let duelT=0;
 
@@ -61,7 +63,9 @@
   part(yard, em(0xcfd6ee,0x5a6288,0.5), 14.4,0.5,9.4, 6,0.35,4);                    // the pool's edge
   part(yard, lit(0x12637c), 12.8,0.2,7.8, 6,0.56,4);                                // the water
   part(yard, em(0x5a4034,0x2a1c14,0.5), 10,5,7, 11,2.8,-8.5);                       // the shop
-  const porkSign=textPanel('PORK STORE', 9, 1.7, '#ffe9d6', '#ff5a4a'); porkSign.position.set(11,4.4,-4.95); yard.add(porkSign);
+  const porkName=textPanel("SATRIALE'S", 9.6, 2.0, '#ffe9d6', '#ff5a4a'); porkName.position.set(11,6.5,-4.95); yard.add(porkName);
+  const porkSign=textPanel('PORK STORE', 7, 1.1, '#fff1c9', '#e0aa3c'); porkSign.position.set(11,4.7,-4.95); yard.add(porkSign);
+  for(const [x,z] of [[-16,12],[16,12],[-16,-12],[0,12.6]]){ part(yard, em(0x10173f), 0.12,2.6,0.12, x,1.4,z); prim(yard, S8(0.3), lit(0xffe2a6), x,2.8,z); }   // garden lamps
   const poolDucks=[];
   for(let i=0;i<5;i++){ const d=new THREE.Group(), big=i===0, s=big?1.35:0.8;
     const bodyM=big?lit(0xb08a58):lit(0xf2d24a);
@@ -69,6 +73,7 @@
     prim(d, S8(0.34*s), big?lit(0x2f9a66):bodyM, 0,0.85*s,0.6*s);
     const bk=prim(d, new THREE.ConeGeometry(0.13*s,0.4*s,5), lit(0xe8842a), 0,0.8*s,1.0*s); bk.rotation.x=Math.PI/2;
     yard.add(d); poolDucks.push({d, a:i*1.26, r:0.55+(i%3)*0.22}); }
+  yard.scale.setScalar(1.5);
   scene.add(egg(yard,'pool'));
   let poolT=0;
 
@@ -91,10 +96,65 @@
   const hallSign=textPanel('SETON HALL', 13, 2.5, '#ffffff', '#2a6fd6'); hallSign.position.set(0,3.6,8.6); hallLot.add(hallSign);
   const hallMotto=textPanel('HAZARD ZET FORWARD', 13, 1.5, '#cfe0ff', '#2a6fd6'); hallMotto.position.set(0,1.45,8.6); hallLot.add(hallMotto);
   for(const x of [-6.2,6.2]) part(hallLot, em(0x10173f), 0.3,4.6,0.3, x,2.3,8.5);
+  for(const [x,z] of [[-14,10.5],[14,10.5],[-9,10.5],[9,10.5]]){ part(hallLot, em(0x10173f), 0.12,2.6,0.12, x,1.4,z); prim(hallLot, S8(0.3), lit(0xffe2a6), x,2.8,z); }
+  hallLot.scale.setScalar(1.6);
   scene.add(egg(hallLot,'hall'));
   let hallT=0;
 
+  // 18. two beams of light across the river, for September 11. Nothing happens
+  // when it is tapped; it is just there.
+  const tribLot=face(new THREE.Group(), Q.tribute);
+  part(tribLot, em(0x0e1330,0x070a1e,0.4), 46,0.3,26, 0,0.15,0);
+  const beamM=o=>new THREE.MeshBasicMaterial({color:0xbcd6ff, transparent:true, opacity:o, blending:THREE.AdditiveBlending, depthWrite:false, fog:false, side:THREE.DoubleSide});
+  const beamOut=beamM(0.09), beamIn=beamM(0.26);
+  for(const x of [-10,10]){
+    part(tribLot, em(0x04060e,0,0), 13,0.1,13, x,0.36,0);                           // the footprint
+    const edge=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(13.4,0.5,13.4)), new THREE.LineBasicMaterial({color:0x9fb8e8})); edge.position.set(x,0.55,0); tribLot.add(edge);
+    prim(tribLot, new THREE.CylinderGeometry(3.3,3.3,900,18,1,true), beamOut, x,450,0);
+    prim(tribLot, new THREE.CylinderGeometry(1.4,1.4,900,12,1,true), beamIn, x,450,0);
+    prim(tribLot, CY(3.3,3.3,0.2,18), lit(0xdfe9ff), x,0.5,0); }
+  scene.add(tribLot);
+
+  // 19. where the park was: a memorial to the Second World War. An oval pool with
+  // fountains, an arch at each end, pillars with wreaths in two arcs, and a wall of gold stars
+  for(const c of parkG.children.slice()) if(c!==jet) parkG.remove(c);
+  const mem=new THREE.Group(); mem.rotation.y=-PARK.a-Math.PI/2; parkG.add(mem);   // local +z looks at the hub
+  const memStone=em(0xb9bbc2,0x6a6c76,0.42), memStoneD=em(0x7c7e88,0x34363e,0.5), memBronze=lit(0xc9a24a);
+  prim(mem, CY(33,33,0.3,48), stdM(0x1f7a4a,{emissive:0x0c3a22,emissiveIntensity:0.75}), 0,0.15,0);
+  const memPlaza=prim(mem, CY(30,30,0.5,56), memStoneD, 0,0.3,0); memPlaza.scale.set(1,1,0.78);
+  const memPool=prim(mem, new THREE.CircleGeometry(15,48), lit(0x1d4aa8), 0,0.58,0); memPool.rotation.x=-Math.PI/2; memPool.scale.set(1,0.6,1);
+  const memRim=prim(mem, new THREE.TorusGeometry(15,0.3,5,64), memStone, 0,0.62,0); memRim.rotation.x=Math.PI/2; memRim.scale.set(1,0.6,1);
+  mem.add(jet); jet.position.set(-8,2.8,0);
+  const jet2=jet.clone(); jet2.position.set(8,2.8,0); mem.add(jet2);
+  const memJets=[]; for(let i=0;i<22;i++){ const a=i/22*TAU; const j=prim(mem, new THREE.ConeGeometry(0.2,1.7,5), jet.material, Math.cos(a)*13.4,1.4,Math.sin(a)*13.4*0.6); memJets.push(j); }
+  for(const s of [-1,1]){
+    // the arch at this end
+    const ax=s*27.4; for(const [x,z] of [[-2.2,-2.2],[2.2,-2.2],[-2.2,2.2],[2.2,2.2]]) part(mem, memStone, 1.15,8.4,1.15, ax+x,4.7,z);
+    part(mem, memStone, 6.6,1.7,6.6, ax,9.7,0); part(mem, memStone, 4.2,0.7,4.2, ax,10.9,0);
+    const aw=prim(mem, new THREE.TorusGeometry(0.95,0.17,6,20), memBronze, ax,6.6,0); aw.rotation.y=Math.PI/2;
+    // fourteen pillars either side of it, each with its wreath
+    for(const side of [-1,1]) for(let i=0;i<14;i++){ const a=side*(0.2+i*0.078), x=s*(9.5+18.4*Math.cos(a)), z=20.6*Math.sin(a), rot=Math.atan2(x,z);
+      const pil=part(mem, memStone, 0.95,4.8,0.75, x,2.9,z); pil.rotation.y=rot;
+      const w=prim(mem, new THREE.TorusGeometry(0.3,0.08,5,14), memBronze, x-Math.sin(rot)*0.42,3.7,z-Math.cos(rot)*0.42); w.rotation.y=rot; } }
+  const starTex=canvasTex(512,80,(g,w,h)=>{ g.fillStyle='#0e1a4a'; g.fillRect(0,0,w,h); g.fillStyle='#e8c458';
+    for(let r=0;r<5;r++) for(let c=0;c<40;c++){ g.beginPath(); g.arc(10+c*12.6+(r%2)*6, 10+r*15, 2.6, 0, 7); g.fill(); } });
+  const starWall=prim(mem, new THREE.PlaneGeometry(19,3), new THREE.MeshBasicMaterial({map:starTex.t}), 0,2.3,-21.2);
+  part(mem, memStone, 20,3.6,0.6, 0,2.1,-21.6);
+  const flagTex=canvasTex(96,56,(g,w,h)=>{ for(let i=0;i<7;i++){ g.fillStyle=i%2?'#f4f4f4':'#b22234'; g.fillRect(0,i*h/7,w,h/7+1); } g.fillStyle='#3c3b6e'; g.fillRect(0,0,w*0.42,h*4/7); });
+  const memFlags=[]; for(const x of [-7,7]){ prim(mem, CY(0.1,0.1,11,6), em(0xcfd6ee), x,5.8,21.5);
+    const f=prim(mem, new THREE.PlaneGeometry(2.8,1.6), new THREE.MeshBasicMaterial({map:flagTex.t, side:THREE.DoubleSide}), x+1.5,10.4,21.5); memFlags.push(f); }
+  for(let i=0;i<14;i++){ const a=i/14*TAU; prim(mem, S8(0.3), lit(0xffe2a6), Math.cos(a)*31.4,1.4,Math.sin(a)*31.4*0.8); }
+  egg(parkG,'memorial');
+  let memT=0;
+
   function extrasUpdate(dt, tsec){
+    // the memorial: the second fountain keeps time with the first; when prodded they all rise
+    memT=Math.max(0,memT-dt);
+    { const lift=1+Math.sin(Math.min(1,memT/1.2)*Math.PI/2)*1.4;
+      if(!REDUCED || memT>0){ jet.scale.y=(0.8+0.25*Math.sin(tsec*3))*lift; jet.position.y=0.4+2.5*jet.scale.y;
+        jet2.scale.y=(0.8+0.25*Math.sin(tsec*3+1.6))*lift; jet2.position.y=0.4+2.5*jet2.scale.y;
+        for(let i=0;i<memJets.length;i++){ const s=(0.85+0.2*Math.sin(tsec*4+i))*lift; memJets[i].scale.y=s; memJets[i].position.y=0.6+0.85*s; } }
+      if(!REDUCED) for(const f of memFlags) f.rotation.y=Math.sin(tsec*1.9)*0.25; }
     // the stadium: for a few seconds the big screen has something else to say
     if(stadT>0){ stadT-=dt; stadL.intensity=420*(1+0.5*Math.sin(tsec*14));
       if(stadT<=0){ stadL.intensity=420; jumboLast=''; paintJumbo(); } }
@@ -104,7 +164,7 @@
       bullF.f.position.x=-2.5+Math.sin(ph)*0.7; bearF.f.position.x=2.5+Math.sin(ph)*0.7;
       bullF.arm.rotation.x=0.9+clash*0.5; bearF.arm.rotation.x=0.9+Math.sin(ph*2.1+2.2)*0.5;
       bullF.blade.rotation.z=Math.sin(ph*1.3)*0.45; bearF.blade.rotation.z=-Math.sin(ph*1.3+1)*0.45;
-      bullF.f.position.y=bearF.f.position.y=52.5+Math.abs(Math.sin(ph*2))*0.18;
+      bullF.f.position.y=bearF.f.position.y=Math.abs(Math.sin(ph*2))*0.18;
       duelSpark.visible=clash>0.86; duelSpark.position.x=Math.sin(ph)*0.7; if(duelSpark.visible) duelSpark.scale.setScalar(0.6+rnd()*0.9); }
     // the ducks: round the pool; when prodded they take off, circle, and come back
     poolT=Math.max(0,poolT-dt);
@@ -129,5 +189,6 @@
     if(kind==='duel') duelT=5;
     if(kind==='pool' && poolT<=0) poolT=7;
     if(kind==='hall') hallT=5;
+    if(kind==='memorial') memT=6;
   }
 

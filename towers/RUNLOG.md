@@ -2,6 +2,17 @@
 
 Fixes and changes that are not rule changes go here, newest first. A change to any setting in the rule file is a new rule version instead.
 
+## 2026-12-21 (Mon, before the open) — more city additions on the page (no effect on trading)
+
+Evan's second round on the city, through `towers/page/extras.js` as before:
+
+- The rooftop duel, the New Jersey yard and the Seton Hall building are larger (2.4, 1.5 and 1.6 times) and moved in to about 210 from the centre, where the blocks are low. The stadium is unchanged.
+- The shop in the yard now carries the name Evan sent, in the city's own lettering.
+- New: two beams of light across the river for September 11, rising from two square footprints. It does nothing when tapped.
+- New: a Second World War memorial where the park was: oval pool with fountains, an arch at each end, 56 pillars with wreaths, a wall of gold stars, two flags. Tap: the fountains rise.
+- Asked for and not done: the two film characters for the duel (as toy figures this time). The bull and the bear stay unless Evan wants the duel removed.
+- Checked in a headless browser at desktop and phone width: no page errors; each find answers a tap.
+
 ## 2026-12-20 (Sun, late) — city additions on the page (no effect on trading)
 
 Evan asked for four personal touches in the city. Added through `towers/page/build_page.py` and the new `towers/page/extras.js`; his design file is unchanged.

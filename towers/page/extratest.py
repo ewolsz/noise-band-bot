@@ -17,7 +17,8 @@ def route(r):
     return r.continue_() if "127.0.0.1" in u else r.abort()
 TAU=math.pi*2
 spot=lambda f,r:(math.cos(f*TAU)*r, math.sin(f*TAU)*r)
-VIEWS={"stadium":(spot(0.87,330),60,70,8), "duel":(spot(0.18,330),34,62,55), "pool":(spot(0.255,335),24,30,1), "hall":(spot(0.06,330),46,26,10)}
+VIEWS={"stadium":(spot(0.87,330),60,70,8), "duel":(spot(0.215,215),46,66,50), "pool":(spot(0.345,210),40,44,1), "hall":(spot(0.085,215),62,40,18),
+       "memorial":(spot(0.15,172),52,48,2), "tribute":(spot(0.50,300),150,60,60)}
 errs=[]; out={}
 with sync_playwright() as p:
     b=p.chromium.launch(args=["--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader","--ignore-gpu-blocklist"])
@@ -28,6 +29,10 @@ with sync_playwright() as p:
     pg.goto(f"http://127.0.0.1:{port}/{page_file.name}",wait_until="domcontentloaded")
     pg.wait_for_function("window.__cityUp===true",timeout=180000); pg.wait_for_timeout(2500)
     pg.screenshot(path=str(shots/"x-city.png"))
+    for tag,(f,r,up) in {"wide-a":(0.72,330,150),"wide-b":(0.95,300,120)}.items():      # the whole city from two sides, as someone orbiting would see it
+        cx,cz=spot(f,r)
+        pg.evaluate("([cx,cy,cz])=>{const T=window.__T; T.camera.position.set(cx,cy,cz); T.controls.target.set(0,30,0); T.camera.lookAt(0,30,0); T.controls.update&&T.controls.update();}",[cx,up,cz])
+        pg.wait_for_timeout(900); pg.screenshot(path=str(shots/f"x-{tag}.png"))
     out["eggs"]=pg.evaluate("[...new Set(window.__T.CITY.eggs.map(e=>{let k;e.traverse(o=>{k=o.userData.egg});return k}))]")
     for name,((x,z),back,up,ty) in VIEWS.items():
         r=math.hypot(x,z); k=(r-back)/r                       # camera on the hub side of the find, looking out at it

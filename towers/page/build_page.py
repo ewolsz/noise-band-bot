@@ -69,15 +69,16 @@ def build(design: str, data: dict | None) -> str:
 
 
 def extras(s: str) -> str:
-    """Evan's additions to the city (20 December 2026): the stadium as a football
-    ground in Buffalo's colours, a rooftop duel, a New Jersey back yard and a
-    Seton Hall building. The design file is left as it is; the changes are made here."""
+    """Evan's additions to the city (20 and 21 December 2026): the stadium as a
+    football ground in Buffalo's colours, a rooftop duel, a New Jersey back yard,
+    a Seton Hall building, two beams of light for September 11, and a Second World
+    War memorial where the park was. The design file is left as it is; the changes are made here."""
     # room for three more finds among the far blocks
     s = swap(s, "wolf:spot(0.22,450), fine:spot(0.62,320) };",
              "wolf:spot(0.22,450), fine:spot(0.62,320),\n"
-             "           duel:spot(0.18,330), pool:spot(0.255,335), hall:spot(0.06,330) };")
+             "           duel:spot(0.215,215), pool:spot(0.345,210), hall:spot(0.085,215), tribute:spot(0.50,300) };")   # close in, where the blocks are low
     s = swap(s, "keepOut.push([Q[k].x,Q[k].z,k==='ufo'?24:19]);",
-             "keepOut.push([Q[k].x,Q[k].z,k==='ufo'?24:(k==='pool'||k==='hall')?28:19]);")   # the yard and the hall are wide lots
+             "keepOut.push([Q[k].x,Q[k].z,k==='ufo'?24:(k==='pool'||k==='hall')?38:k==='tribute'?32:k==='duel'?23:19]);")   # the yard and the hall are wide lots
     # the stadium: royal blue stands, a red rim, and a gridiron in place of the soccer pitch
     s = swap(s, "stdM(0x27306a,{emissive:0x1a2a8a,emissiveIntensity:0.55, side:THREE.DoubleSide, flatShading:true}));\n  bowl.scale.set(1,1,1.28);",
              "stdM(0x1b3a9a,{emissive:0x12308f,emissiveIntensity:0.6, side:THREE.DoubleSide, flatShading:true}));\n  bowl.scale.set(1,1,1.28);")
