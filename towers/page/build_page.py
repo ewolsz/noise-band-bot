@@ -62,6 +62,7 @@ def build(design: str, data: dict | None) -> str:
              "if(simT<tBefore || (repBefore && !market.replay) || market.jumped){ market.jumped=false; rebuildTape(); drawTape(); }")
     s = extras(s)
     s = rooms(s)
+    s = look_round(s)
     if data is not None:
         blob = json.dumps(data, separators=(",", ":")).replace("<", "\\u003c")
         s = swap(s, '<script type="importmap">', "<script>window.__DATA__=" + blob + ";</script>\n\n"
@@ -105,8 +106,30 @@ def rooms(s: str) -> str:
     s = swap(s, "    plant(add, 8.0,5.9,1.0, brass);\n    return (dt,T,e)=>{\n      const hot=e>1.5?1.4:1;\n      ball.rotation.y+=dt*0.22;",
              "    plant(add, 8.0,5.9,1.0, brass);\n" + snip["empire-state"] +
              "    return (dt,T,e)=>{\n      const hot=e>1.5?1.4:1;\n      ball.rotation.y+=dt*0.22; ironTick(dt,T);")
+    s = swap(s, "    return (dt,T)=>{ spin.rotation.y+=dt*0.3; beamM.opacity=0.2+0.05*Math.sin(T*0.8); };",
+             snip["one-wtc"] + "    return (dt,T)=>{ spin.rotation.y+=dt*0.3; beamM.opacity=0.2+0.05*Math.sin(T*0.8); lobbyTick(dt,T); };")
+    # every room: the door on the front wall gets a frame, a handle and a light over it
+    s = swap(s, "  art.rotation.y=Math.PI/2;\n",
+             "  art.rotation.y=Math.PI/2;\n"
+             "  mk(bx(3.0,0.2,0.18), metalM, 5.5,5.1,7.5); for(const x of [4.1,6.9]) mk(bx(0.2,5.1,0.18), metalM, x,2.55,7.5);\n"
+             "  mk(bx(0.08,0.5,0.1), metalM, 4.6,2.5,7.44); mk(bx(1.3,0.07,0.06), warmM, 5.5,5.42,7.5);\n")
     s = swap(s, "    im.instanceColor.needsUpdate=true; grp.add(im);\n  });\n\n  // ===== Empire State Building",
              "    im.instanceColor.needsUpdate=true; grp.add(im);\n" + snip["willis"] + "  });\n\n  // ===== Empire State Building")
+    return s
+
+
+def look_round(s: str) -> str:
+    """Evan, 21 December 2026: the offices can be looked round in a full circle. The
+    camera now orbits a point in the front half of the room, on a circle small enough
+    to stay inside the walls and in front of the desk, so turning right round shows the
+    whole front wall. The opening view is the same as before (same place, same direction).
+    The Vault room keeps its own limits."""
+    s = swap(s, "officeControls.target.set(0.3, 2.7, -2.6);", "officeControls.target.set(-0.2, 3.95, 2.6);")
+    s = swap(s, "else { officeCam.position.set(-0.6,5.0,7.0); officeControls.target.set(0.3,2.7,-2.6); }",
+             "else { officeCam.position.set(-0.6,5.0,7.0); officeControls.target.set(-0.2,3.95,2.6); }\n"
+             "  { const v=room==='vault';   // a tower's office turns all the way round; the Vault keeps its half circle\n"
+             "    officeControls.minDistance=v?4.5:2.6; officeControls.maxDistance=v?10.4:4.6;\n"
+             "    officeControls.minAzimuthAngle=v?-1.05:-Infinity; officeControls.maxAzimuthAngle=v?1.05:Infinity; }")
     return s
 
 

@@ -2,6 +2,16 @@
 
 Fixes and changes that are not rule changes go here, newest first. A change to any setting in the rule file is a new rule version instead.
 
+## 2026-12-21 (Mon, before the open) — offices turn a full circle (no effect on trading)
+
+Evan's fourth round on the page:
+
+- The office view now turns all the way round (it was limited to a half circle). The camera orbits a point in the front half of the room on a circle that stays inside the walls and in front of the desk; the opening view is unchanged. The Vault room keeps its own half circle.
+- The half of each office that was never seen is furnished. One World Trade Center (QQQ): a stone console, a skyline of steel bars, three clocks (New York, London, Tokyo), two chairs, a floor lamp. Empire State (SPY): a sideboard with a radio and decanter, three framed drawings of the steel frame, a chess table with two chairs, a coat stand with a flat cap and a lunch pail. Sears Tower (IWM): a jukebox, a dartboard, a neon sign, an upright piano, a high table, kegs. Every office: a frame, handle and light for the door.
+- Removed at Evan's request: the plate under the ironworkers' beam, and the "Bear down" banner (pennants and football stay). The beam moved back to the window side so the camera never passes through it.
+- Asked for and not done: a character of a named football coach in place of the banner.
+- Checked in a headless browser at desktop width: no page errors; a mouse drag turns the view through a full circle and zooming out stays inside the walls. The two unused rooms (Chrysler, Transamerica) were not furnished.
+
 ## 2026-12-21 (Mon, before the open) — Sears Tower and two room tributes (no effect on trading)
 
 Evan's third round on the page:

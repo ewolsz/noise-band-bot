@@ -18,7 +18,7 @@ def route(r):
 errs=[]; out={}
 with sync_playwright() as p:
     b=p.chromium.launch(args=["--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader","--ignore-gpu-blocklist"])
-    for n,name in ((2,"spy"),(3,"iwm")):
+    for n,name in ((1,"qqq"),(2,"spy"),(3,"iwm")):
         pg=b.new_context(viewport={"width":W,"height":H},device_scale_factor=1).new_page()
         pg.on("pageerror",lambda e:errs.append("pageerror: "+str(e)[:300]))
         pg.on("console",lambda m:errs.append("console: "+m.text[:300]) if m.type=="error" and "net::" not in m.text and "ERR_FAILED" not in m.text else None)
@@ -31,6 +31,11 @@ with sync_playwright() as p:
         pg.click("#d-visit"); pg.wait_for_timeout(5500)
         out[name+"_mode"]=pg.evaluate("document.body.className")
         pg.screenshot(path=str(shots/f"r-{name}.png"))
+        if pg.evaluate("!!(window.__T&&window.__T.officeCam)"):          # the test build: turn the camera round the room
+            for deg in (90,180,270):
+                pg.evaluate("""d=>{const T=window.__T,c=T.officeCam,t=T.officeControls.target,a=d*Math.PI/180;
+                    const dx=c.position.x-t.x, dz=c.position.z-t.z, R=Math.hypot(dx,dz), a0=Math.atan2(dx,dz); void R; if(!T.__r){T.__r=[R,a0];} c.position.set(t.x+T.__r[0]*Math.sin(T.__r[1]+a), 5.0, t.z+T.__r[0]*Math.cos(T.__r[1]+a)); T.officeControls.update();}""",deg)
+                pg.wait_for_timeout(1200); pg.screenshot(path=str(shots/f"r-{name}-{deg}.png"))
         for i,(x,y) in enumerate(json.loads(sys.argv[5]).get(name,[]) if len(sys.argv)>5 else []):
             pg.mouse.click(x,y); pg.wait_for_timeout(1800); pg.screenshot(path=str(shots/f"r-{name}-tap{i}.png"))
         pg.close()
