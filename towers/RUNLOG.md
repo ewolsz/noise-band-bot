@@ -2,6 +2,16 @@
 
 Fixes and changes that are not rule changes go here, newest first. A change to any setting in the rule file is a new rule version instead.
 
+## 2026-12-20 (Sun, late) — city additions on the page (no effect on trading)
+
+Evan asked for four personal touches in the city. Added through `towers/page/build_page.py` and the new `towers/page/extras.js`; his design file is unchanged.
+
+- The stadium is now a football ground in Buffalo's colours: gridiron, goalposts, canopy, outer wall, "BUFFALO" in the end zones and on the wall. Tap: the big screen cheers for five seconds. No team name or logo is used.
+- A rooftop duel: the bull and the bear, a green candlestick against a red one. Tap: they speed up. (Asked for as two film characters; those were not drawn.)
+- A New Jersey back yard: a pool with ducks, and a pork store next door. Tap: the ducks fly off and come back.
+- A Seton Hall building with the motto. Tap: the bell rings and the windows turn blue. No university logo or mascot is used.
+- Checked in a headless browser at desktop and phone width: no page errors, each find answers a tap, the Desk and the main view unchanged (`towers/page/extratest.py`).
+
 ## 2026-12-20 (Sun) — towers_v2 written; starts Monday 21 December
 
 Evan's decisions after the first paper week (towers_v1: 195 trades, +$1,780 as filled, -$129 with the spread charged; review in the Trading project doc towers-week-1-review):

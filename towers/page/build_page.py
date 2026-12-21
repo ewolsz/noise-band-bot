@@ -60,11 +60,49 @@ def build(design: str, data: dict | None) -> str:
 
     s = swap(s, "if(simT<tBefore || (repBefore && !market.replay)){ rebuildTape(); drawTape(); }",
              "if(simT<tBefore || (repBefore && !market.replay) || market.jumped){ market.jumped=false; rebuildTape(); drawTape(); }")
+    s = extras(s)
     if data is not None:
         blob = json.dumps(data, separators=(",", ":")).replace("<", "\\u003c")
         s = swap(s, '<script type="importmap">', "<script>window.__DATA__=" + blob + ";</script>\n\n"
                  '<script type="importmap">')
     return s
+
+
+def extras(s: str) -> str:
+    """Evan's additions to the city (20 December 2026): the stadium as a football
+    ground in Buffalo's colours, a rooftop duel, a New Jersey back yard and a
+    Seton Hall building. The design file is left as it is; the changes are made here."""
+    # room for three more finds among the far blocks
+    s = swap(s, "wolf:spot(0.22,450), fine:spot(0.62,320) };",
+             "wolf:spot(0.22,450), fine:spot(0.62,320),\n"
+             "           duel:spot(0.18,330), pool:spot(0.255,335), hall:spot(0.06,330) };")
+    s = swap(s, "keepOut.push([Q[k].x,Q[k].z,k==='ufo'?24:19]);",
+             "keepOut.push([Q[k].x,Q[k].z,k==='ufo'?24:(k==='pool'||k==='hall')?28:19]);")   # the yard and the hall are wide lots
+    # the stadium: royal blue stands, a red rim, and a gridiron in place of the soccer pitch
+    s = swap(s, "stdM(0x27306a,{emissive:0x1a2a8a,emissiveIntensity:0.55, side:THREE.DoubleSide, flatShading:true}));\n  bowl.scale.set(1,1,1.28);",
+             "stdM(0x1b3a9a,{emissive:0x12308f,emissiveIntensity:0.6, side:THREE.DoubleSide, flatShading:true}));\n  bowl.scale.set(1,1,1.28);")
+    s = swap(s, "new THREE.TorusGeometry(25.8,0.3,6,64), litM(0x2f4a8c)); stRim.rotation.x", "new THREE.TorusGeometry(25.8,0.3,6,64), litM(0xb01c2e)); stRim.rotation.x")
+    a = s.index("const pitch=canvasTex(256,384,(g,w,h)=>{")
+    b = s.index("const field=new THREE.Mesh(new THREE.PlaneGeometry(19,28.5)")
+    s = s[:a] + GRIDIRON + s[b:]
+    # the new pieces, their animation and what a tap does
+    s = swap(s, "  // ---------- per-frame ----------\n  const dummy=new THREE.Object3D();",
+             (HERE / "extras.js").read_text() + "  // ---------- per-frame ----------\n  const dummy=new THREE.Object3D();")
+    s = swap(s, "jumboT+=dt; if(jumboT>1){ jumboT=0; paintJumbo(); }", "jumboT+=dt; if(jumboT>1){ jumboT=0; paintJumbo(); }\n    extrasUpdate(dt, tsec);")
+    s = swap(s, "  CITY.poke=kind=>{\n", "  CITY.poke=kind=>{\n    extrasPoke(kind);\n")
+    return s
+
+
+GRIDIRON = """const pitch=canvasTex(256,384,(g,w,h)=>{ const ez=h/12, yd=(h-2*ez)/20;
+    for(let i=0;i<20;i++){ g.fillStyle=i%2?'#1f8a4a':'#27a05a'; g.fillRect(0,ez+i*yd,w,yd+1); }
+    g.fillStyle='#0c3c9c'; g.fillRect(0,0,w,ez); g.fillRect(0,h-ez,w,ez);
+    g.strokeStyle='rgba(255,255,255,.85)'; g.lineWidth=3; g.strokeRect(8,4,w-16,h-8);
+    g.lineWidth=2; for(let i=0;i<=20;i++){ g.beginPath(); g.moveTo(8,ez+i*yd); g.lineTo(w-8,ez+i*yd); g.stroke(); }
+    g.lineWidth=4; g.beginPath(); g.moveTo(8,h/2); g.lineTo(w-8,h/2); g.stroke();
+    g.fillStyle='#ffffff'; g.textAlign='center'; g.textBaseline='middle'; g.font='700 22px "Chakra Petch",system-ui,sans-serif';
+    g.fillText('BUFFALO', w/2, ez/2+1, w-30);
+    g.save(); g.translate(w/2,h-ez/2-1); g.rotate(Math.PI); g.fillText('BUFFALO', 0, 0, w-30); g.restore(); });
+  """
 
 
 if __name__ == "__main__":
