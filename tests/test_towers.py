@@ -184,8 +184,10 @@ class RuleV2Tests(unittest.TestCase):
         self.assertEqual(RULE2["rule"], "towers_v2")
         self.assertTrue(RULE2["paper"])
         self.assertEqual(S2["momentum_until"], "10:30")
-        self.assertEqual((S2["lock_arm_gain"], S2["lock_floor_gain"], S2["take_profit_gain"]), (0.07, 0.05, 0.15))
-        self.assertEqual((S2["wave_window"], S2["wave_min_pct"], S2["max_hold_seconds"]), (30, 0.35, 300))
+        self.assertEqual((S2["lock_floor_gain"], S2["lock_trail_from_gain"], S2["lock_trail_points"],
+                          S2["take_profit_gain"]), (0.05, 0.07, 0.02, 0.15))
+        self.assertEqual(S2["max_hold_seconds"], 300)
+        self.assertNotIn("wave_min_pct", S2, "the wave gate is held back (Evan, 20 December 2026)")
         self.assertEqual(RULE2["bots"], RULE["bots"])                      # same five bots and risk settings
         same = [k for k in S if k not in ("breakeven_at_gain", "lock_at_gain", "lock_giveback")]
         self.assertTrue(all(S2[k] == S[k] for k in same), "nothing else changed from towers_v1")
@@ -206,8 +208,10 @@ class RuleV2Tests(unittest.TestCase):
         self.assertIsNone(R.entry_type(thrust, 20, 0, 1, S))
         self.assertEqual(R.entry_type(thrust, 20, 1, 1, S), "continuation")
 
-    def test_wave_gate_only_after_the_morning_window(self):
+    def test_wave_gate_is_parked_and_would_only_act_after_the_morning_window(self):
         flat = flat_bars(120, 500.0)
+        self.assertFalse(R.wave_blocks(flat, 100, 1, RULE2["settings"]))   # not in towers_v2: never blocks
+        S2 = dict(RULE2["settings"], wave_window=30, wave_min_pct=0.35)    # as a later version would set it
         last = R.minute_index("10:30")
         self.assertFalse(R.wave_blocks(flat, 30, 1, S2))                   # 10:01: morning, never blocked
         self.assertFalse(R.wave_blocks(flat, last, 1, S2))
@@ -222,27 +226,40 @@ class RuleV2Tests(unittest.TestCase):
 
     def test_small_profit_lock(self):
         on = {k: True for k in R.TOGGLES}
+        chk = lambda p, bid, secs=10: R.exit_check(p, 500.1, bid, secs, on, S2)
+        hold, lock = (None, ""), ("all", "profit lock")
+        # reached +5% or +6% but never +7%: sold as soon as it drops below +5%
         p = self.pos()                                                     # paid 2.00
-        self.assertEqual(R.exit_check(p, 500.1, 2.10, 10, on, S2), (None, ""))        # +5%: hold
-        self.assertEqual(R.exit_check(p, 500.1, 2.13, 15, on, S2), (None, ""))        # +6.5%: hold
-        self.assertEqual(R.exit_check(p, 500.1, 2.10, 20, on, S2), (None, ""))        # back to +5%, never past 7%: hold
-        self.assertEqual(R.exit_check(p, 500.2, 2.16, 25, on, S2), (None, ""))        # +8%: past 7%, hold for more
-        self.assertEqual(R.exit_check(p, 500.2, 2.24, 30, on, S2), (None, ""))        # +12%: still holding
-        self.assertEqual(R.exit_check(p, 500.2, 2.12, 35, on, S2), (None, ""))        # +6%: above the 5% floor
-        self.assertEqual(R.exit_check(p, 500.2, 2.10, 40, on, S2), ("all", "profit lock"))   # back to +5%: sell
-        self.assertEqual(R.exit_check(self.pos(), 500.3, 2.30, 10, on, S2), ("all", "profit target"))  # +15%: sell
-        self.assertEqual(R.exit_check(self.pos(), 500.3, 2.29, 10, on, S2), (None, ""))
+        self.assertEqual(chk(p, 2.09), hold)                               # +4.5%: lock not reached yet
+        self.assertEqual(chk(p, 2.08), hold)                               # dipping before ever reaching +5%: no lock
+        self.assertEqual(chk(p, 2.10), hold)                               # +5%
+        self.assertEqual(chk(p, 2.13), hold)                               # +6.5%
+        self.assertEqual(chk(p, 2.10), hold)                               # back to exactly +5%: not below it
+        self.assertEqual(chk(p, 2.09), lock)                               # below +5%: sell
+        # reached +7% or more: sold 2 points below its best
         p = self.pos()
-        R.exit_check(p, 500.2, 2.20, 10, on, S2)
-        self.assertEqual(R.exit_check(p, 500.2, 1.98, 20, on, S2)[1], "profit lock")  # gapped through the floor: still sold
+        self.assertEqual(chk(p, 2.14), hold)                               # +7%
+        self.assertEqual(chk(p, 2.11), hold)                               # +5.5%: only 1.5 points off the best
+        self.assertEqual(chk(p, 2.10), lock)                               # +5% = 2 points below +7%
+        p = self.pos()
+        self.assertEqual(chk(p, 2.20), hold)                               # best +10%
+        self.assertEqual(chk(p, 2.17), hold)                               # +8.5%
+        self.assertEqual(chk(p, 2.24), hold)                               # new best +12%
+        self.assertEqual(chk(p, 2.21), hold)                               # +10.5%
+        self.assertEqual(chk(p, 2.20), lock)                               # +10% = 2 points below +12%
+        p = self.pos()
+        chk(p, 2.20)
+        self.assertEqual(chk(p, 1.98), lock)                               # gapped through: still sold
+        # +15%: sold at once
+        self.assertEqual(chk(self.pos(), 2.30), ("all", "profit target"))
+        self.assertEqual(chk(self.pos(), 2.29), hold)
         # the 5-minute limit and the stops come first, and the switch turns the lock off
-        self.assertEqual(R.exit_check(self.pos(), 500.3, 2.30, 300, on, S2)[1], "5-minute limit")
+        self.assertEqual(chk(self.pos(), 2.30, 300)[1], "5-minute limit")
         self.assertEqual(R.exit_check(self.pos(), 499.60, 1.90, 10, on, S2)[1], "stop")
         off = dict(on, profit_lock=False)
-        self.assertEqual(R.exit_check(self.pos(), 500.3, 2.40, 10, off, S2), (None, ""))
+        self.assertEqual(R.exit_check(self.pos(), 500.3, 2.40, 10, off, S2), hold)
         # towers_v1 keeps its own locks
-        p = self.pos()
-        self.assertEqual(R.exit_check(p, 500.2, 2.30, 10, on, S), (None, ""))
+        self.assertEqual(R.exit_check(self.pos(), 500.2, 2.30, 10, on, S), hold)
 
 
 # ---------------------------------------------------------------------------
@@ -532,10 +549,9 @@ class SessionTests(unittest.TestCase):
                 self.assertGreaterEqual(r["entry_time"], "09:46:00", r)
                 self.assertLessEqual(r["entry_time"], morning_end, r)
             self.assertLessEqual(int(r["hold_sec"]), S2["max_hold_seconds"] + S2["tick_seconds"] + 2, r)
-        gated = [s for s in sigs if s["reason"] == "wave gate"]
-        self.assertTrue(gated, "the wave gate skipped something on the pretend day")
-        self.assertTrue(all(s["time"] > morning_end for s in gated), "the wave gate never touches the morning")
-        for r in rows:                                     # every trade after 10:30 had a wave behind it
+        self.assertFalse([s for s in sigs if s["reason"] == "wave gate"], "the wave gate is not in towers_v2")
+        self.assertTrue(any(r["entry_time"] > "12:31:00" for r in rows), "the afternoon still trades")
+        for r in rows:                                     # after 10:30 the pullback rule applies again
             if r["entry_time"] > morning_end:
                 self.assertIn(r["entry_type"], ("pullback", "continuation"), r)
         reasons = {r["exit_reason"] for r in rows}

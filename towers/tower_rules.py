@@ -282,15 +282,20 @@ def exit_check(pos: dict, u, bid, held_seconds: float, tg: dict, s: dict):
         if bid and (pos["entry_px"] - bid) * 100.0 * pos["qty"] >= pos["max_loss"]:
             return "all", "max loss"
 
-    if tg.get("profit_lock", True) and bid and "lock_arm_gain" in s:
-        # towers_v2: small profits. Sell at the target; once the trade has been
-        # up by the arming gain, sell if it slips back to the floor.
+    if tg.get("profit_lock", True) and bid and "lock_floor_gain" in s:
+        # towers_v2: small profits (Evan, 20 December 2026).
+        #   up 15%: sell.
+        #   has been up 7% or more: sell once it is 2 points below its best.
+        #   has been up 5% but never 7%: sell as soon as it drops below 5%.
         e = pos["entry_px"]
         gain, peak_gain = bid / e - 1.0, pos["peak_bid"] / e - 1.0
         tiny = 1e-9                                        # 2.10 / 2.00 - 1 is 0.05000000000000004
         if gain >= s["take_profit_gain"] - tiny:
             return "all", "profit target"
-        if peak_gain >= s["lock_arm_gain"] - tiny and gain <= s["lock_floor_gain"] + tiny:
+        if peak_gain >= s["lock_trail_from_gain"] - tiny:
+            if gain <= peak_gain - s["lock_trail_points"] + tiny:
+                return "all", "profit lock"
+        elif peak_gain >= s["lock_floor_gain"] - tiny and gain < s["lock_floor_gain"] - tiny:
             return "all", "profit lock"
     elif tg.get("profit_lock", True) and bid:
         e = pos["entry_px"]

@@ -7,11 +7,12 @@ Fixes and changes that are not rule changes go here, newest first. A change to a
 Evan's decisions after the first paper week (towers_v1: 195 trades, +$1,780 as filled, -$129 with the spread charged; review in the Trading project doc towers-week-1-review):
 
 - **Morning window, 9:45 to 10:30:** no pullback needed. Enter on a 1-minute close beyond the prior bar in the day's direction. Logged as `momentum`. After 10:30 the two-bar pullback rule applies as before.
-- **Small-profit lock:** sell at +15%. Once a trade has been up 7%, sell if it slips back to +5%. Replaces the 20% and 40% locks. The 5-minute limit stays.
-- **Wave gate, after 10:30 only:** no entry unless the fund has moved 0.35% the trade's way over the last 30 minutes. On last week's prices this would have blocked 136 of the 173 trades made after 10:30.
-- New rule file `towers/rules/towers_v2.json`; the bot and the page now read it. Trade counts restart: v1 trades do not count towards v2. Books carry over. Switches unchanged (chop filter off except QQQ Trend).
+- **Small-profit lock (as Evan re-stated it the same evening):** sell at +15%. Once a trade has been up 7% or more, sell when it is 2 points below its best gain. Once it has been up 5% but never 7%, sell as soon as it drops below 5%. Replaces the 20% and 40% locks. The 5-minute limit stays.
+- **Wave gate: held back by Evan.** Written and tested (no entry after 10:30 unless the fund has moved 0.35% the trade's way in 30 minutes), but not part of towers_v2, so the morning change can be judged first. On last week's prices it would have blocked 136 of the 173 trades made after 10:30.
+- **Page counts:** the page shows every trade since 15 December across versions, so the bots' progression is visible (Evan). Only towers_v2 trades count towards its pass mark; the page data carries that count as `on_rule`.
+- New rule file `towers/rules/towers_v2.json`; the bot and the page now read it. v1 trades do not count towards v2's pass mark. Books carry over. Switches unchanged (chop filter off except QQQ Trend).
 - Tests: 5 new (fail on the old code, pass on the new), 50 in all pass. A rounding edge in the lock (2.10 / 2.00 reads as just over 5%) was caught by the test and fixed.
-- The waiting job was replaced with a fresh one so Monday trades the new code.
+- The waiting job was replaced with a fresh one (twice: once per revision) so Monday trades the new code. No trade was made on towers_v2 before these revisions.
 
 ## 2026-12-17 (Thu) — page did not update by itself
 

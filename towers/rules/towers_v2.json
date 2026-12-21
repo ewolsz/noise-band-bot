@@ -2,21 +2,21 @@
   "rule": "towers_v2",
   "written": "2026-12-20",
   "written_by": "Claude, from Evan's feedback and decisions of 20 December 2026 on the first paper week of towers_v1",
-  "data_looked_at": "The towers_v1 paper trades of 15 to 18 December 2026 (195 trades) were looked at before this version was written, and the three changes below answer what that week showed. The morning window and the profit numbers (7%, 5%, 15%) are Evan's. The wave gate's 0.35% over 30 minutes was picked by Claude after seeing that week's trades and accepted by Evan in principle on 20 December 2026. That week therefore cannot be used to judge this version: only paper trades made from 21 December 2026 count.",
+  "data_looked_at": "The towers_v1 paper trades of 15 to 18 December 2026 (195 trades) were looked at before this version was written, and the two changes below answer what that week showed. The morning window and the profit numbers (5%, 7%, 2 points, 15%) are Evan's. That week therefore cannot be used to judge this version: only paper trades made from 21 December 2026 count towards its pass mark.",
   "stage": "paper forward test (no backtest exists for this rule)",
   "paper": true,
   "rule_in_words": [
-    "Evan's rule, 20 December 2026: 'Between 9:30-10:30, we shouldnt wait for pullback. Between 9:30-9:45, we should see the general direction for the day, and we want to ride that wave while the volume is the highest. Typically after 10:30/11 the volume slows and will wait for that two minute bar rule.' On profit: 'Typically do not want to hold trades for more than 5 minutes. It should be between 5-15% rather than a strict 5%. If it gets past 7%, hold it briefly more for more profit but if goes back down to 5%, sell.' On the wave gate: 'I am okay with the wave gate, but I dont want it interluding with the morning volume.'",
+    "Evan's rule, 20 December 2026: 'Between 9:30-10:30, we shouldnt wait for pullback. Between 9:30-9:45, we should see the general direction for the day, and we want to ride that wave while the volume is the highest. Typically after 10:30/11 the volume slows and will wait for that two minute bar rule.' On profit: 'Typically do not want to hold trades for more than 5 minutes. It should be between 5-15% rather than a strict 5%.' and, the same evening: 'a trade that reaches +5% or +6% but never passes +7% is not sold by the lock, but is sold if drops below 5% immediately. if it enters 7% or above. Sell at % when percentage drops by 2% points or if it hits 15%.' On the wave gate: 'For now I actually want to hold off on this so we can see how morning trading changes the functionality. We can diagnose each solution progressively.'",
     "1. Opening read, 9:30 to 9:45 New York time, 1-minute bars: high, low, and the volume-weighted average price of those 15 minutes. That average price is the day's level.",
     "2. Direction at 9:45: up if the price is above both the level and the 9:30 open, down if below both, otherwise none (C). After 9:45, each 5-minute bar that closes above the level sets direction up, below sets it down (C). Up buys calls, down buys puts.",
     "3. Morning entry (new in v2), 9:45 to 10:30: no pullback is needed. Enter when a 1-minute bar closes beyond the prior bar's high (up) or low (down) on the right side of the level. Logged as 'momentum' (or 'pullback' when two bars against came first) so it can be judged separately. After 10:30 an entry needs the pullback: at least two 1-minute bars in a row close against the direction, then a 1-minute bar closes beyond the prior bar's high or low while still on the right side of the level.",
-    "4. Continuation entry, after 10:30: if a bot's last trade today was a winner in the same direction, it may re-enter on a 1-minute close beyond the prior bar's high or low without a new pullback. Wave gate (new in v2), after 10:30 only: no entry of any kind unless the fund has moved at least 0.35% in the trade's direction over the last 30 minutes (C). The wave gate never applies between 9:45 and 10:30.",
+    "4. Continuation entry, after 10:30: if a bot's last trade today was a winner in the same direction, it may re-enter on a 1-minute close beyond the prior bar's high or low without a new pullback. (A wave gate for entries after 10:30 was written and tested but is NOT part of this version: Evan held it back on 20 December 2026 so the morning change can be judged first. Adding it later makes a new version.)",
     "5. Contract: the call or put expiring today with the strike nearest the price (C).",
     "6. Likelihood score, 0 to 100, from fixed points (see score_points). Below 45 the trade is skipped. The score band sets how much of the loss budget is used and how wide the stop is. It is a points score, not a measured probability.",
     "7. Stop: a distance on the underlying equal to the average 1-minute range (14 bars) times the bot's stop multiple (low 1.0, moderate 1.5, high 2.5) times the score band's gap factor (C). A second stop sells if the option's loss reaches the bot's dollar budget for the trade.",
     "8. Size: loss budget = risk percent of the bot's book (1%, 2% or 5%), never more than the room left before the daily loss limit, times the score band's size factor. Contracts = budget divided by the expected loss at the stop (half the stop distance plus the quoted spread, per share, times 100). At least one contract if one fits the full budget, else no trade. Premium paid is capped at 25% of the book and 20 contracts (C).",
     "9. Trailing stop: the stop follows the best price since entry at the same distance.",
-    "10. Small-profit lock (new in v2, replaces the 20% and 40% locks): sell everything when the option is up 15%. Once it has been up 7%, hold for more, but sell everything if it slips back to 5%. Gains are measured on the price the option can be sold at (the bid) against the price paid.",
+    "10. Small-profit lock (new in v2, replaces the 20% and 40% locks). Sell everything when the option is up 15%. Once it has been up 7% or more, sell everything when it is 2 percentage points below its best gain (best +10% sells at +8%). Once it has been up 5% but never 7%, sell everything as soon as it drops below 5%. Gains are measured on the price the option can be sold at (the bid) against the price paid.",
     "11. Time exit: no trade is held longer than 5 minutes.",
     "12. No cap on the number of trades. One open trade per bot at a time.",
     "13. Daily loss limit: a bot stops for the day once its realized loss reaches 5% of its book.",
@@ -122,11 +122,10 @@
     "tick_seconds": 1,
     "settle_seconds": 8,
     "momentum_until": "10:30",
-    "wave_window": 30,
-    "wave_min_pct": 0.35,
-    "lock_arm_gain": 0.07,
     "lock_floor_gain": 0.05,
-    "take_profit_gain": 0.15
+    "take_profit_gain": 0.15,
+    "lock_trail_from_gain": 0.07,
+    "lock_trail_points": 0.02
   },
   "pass_mark": {
     "written_before_first_trade": true,
@@ -139,11 +138,11 @@
       "The book's worst drop from a peak is no worse than 20%."
     ],
     "win_rate": "Recorded and reported, not part of the pass mark (Evan, 12 December 2026).",
-    "changes": "Any change to a setting in this file makes a new rule version (towers_v3, ...) and the trade count starts again. towers_v1 ended on 18 December 2026 with 195 trades and no bot at 100; its trades do not count towards this version. Things that are broken (bugs, data, fills) may be fixed at once and are noted in the run log."
+    "changes": "Any change to a setting in this file makes a new rule version (towers_v3, ...) with its own count towards the pass mark. towers_v1 ended on 18 December 2026 with 195 trades and no bot at 100; its trades do not count towards this version's pass mark. The page shows every trade since 15 December so the bots' progression can be seen across versions (Evan, 20 December 2026). Things that are broken (bugs, data, fills) may be fixed at once and are noted in the run log."
   },
   "known_limits": [
     "Never backtested. Paper fills are better than real fills, most of all on same-day options sold within minutes.",
-    "The morning window trades much more often than towers_v1 did (a new entry can follow every exit between 9:45 and 10:30). The small-profit lock sells on the quoted bid; a 5% to 15% gain on a same-day option is a small move, so paper fills flatter it more than usual.",
+    "The morning window trades much more often than towers_v1 did (a new entry can follow every exit between 9:45 and 10:30). The small-profit lock sells on the quoted bid; on a $2.00 option one cent is half a percent, so a trade that touches +5% can be sold on the next one-cent tick down. Paper fills flatter small targets more than usual.",
     "Free Alpaca data: real-time stock bars come from one exchange (IEX), so volume is a thin sample; option quotes are indicative.",
     "Open trades are checked about once a second (changed from every 5 seconds on 15 December 2026, before the first paper trade). A fast move can still pass a stop before it is seen, so the loss on a trade can exceed its budget. Entries are decided on 1-minute bars, read about 8 seconds after each minute ends.",
     "The expected loss at the stop assumes the option moves half as much as the underlying. Same-day options near the money can move more.",

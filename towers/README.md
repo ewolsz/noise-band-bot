@@ -16,9 +16,9 @@ The full rule, its settings and its pass mark are in `towers/rules/towers_v2.jso
 
 1. 9:30 to 9:45 New York time: the opening range and the day's level (the volume-weighted average price of those 15 minutes).
 2. Direction: above the level buys calls, below buys puts. It is re-read on every 5-minute close.
-3. Entry, 9:45 to 10:30: no pullback needed; a 1-minute close beyond the prior bar in the day's direction (logged as `momentum`). After 10:30: a pullback of at least two 1-minute bars, then a 1-minute close back beyond the prior bar; after a winning trade a bot may re-enter without a new pullback. After 10:30 a wave gate also applies: no entry unless the fund has moved 0.35% the trade's way over the last 30 minutes.
+3. Entry, 9:45 to 10:30: no pullback needed; a 1-minute close beyond the prior bar in the day's direction (logged as `momentum`). After 10:30: a pullback of at least two 1-minute bars, then a 1-minute close back beyond the prior bar; after a winning trade a bot may re-enter without a new pullback. (A wave gate for entries after 10:30 is written and tested but held back; it is not in this version.)
 4. A 0 to 100 score sets size and stop distance; below 45 is skipped.
-5. Exits: stop, trailing stop, the small-profit lock (sell at +15%; once up 7%, sell if it slips back to +5%), and never longer than 5 minutes.
+5. Exits: stop, trailing stop, the small-profit lock (sell at +15%; once up 7% or more, sell 2 points below the best gain; once up 5% but never 7%, sell as soon as it drops below 5%), and never longer than 5 minutes.
 6. Each bot stops for the day at a 5% loss. No new entries after 3:10 PM; everything sold by 3:25 PM.
 
 ## Files

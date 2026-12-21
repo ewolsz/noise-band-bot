@@ -140,11 +140,13 @@ def build(repo: Path) -> dict:
                                  "watch": counts.get("watch", 0), "skip": counts.get("skip", 0),
                                  "reasons": dict(reasons.most_common())}}
 
-    # ---- per-bot results across every recorded trade on this rule version ----
+    # ---- per-bot results across every recorded trade, all rule versions, so the
+    # bots' progression shows (Evan, 20 December 2026). "on_rule" counts the
+    # trades made on the current version: only those count towards its pass mark.
     by_bot = defaultdict(list)
     for r in sorted(trades, key=lambda x: (x["day"], x["exit_time"])):
-        if r["rule"] == rule["rule"]:
-            by_bot[r["bot"]].append(r)
+        by_bot[r["bot"]].append(r)
+    versions = sorted({r["rule"] for r in trades} | {rule["rule"]})
     stats = []
     for b in bots:
         rows = by_bot.get(b["id"], [])
@@ -158,7 +160,8 @@ def build(repo: Path) -> dict:
         stats.append({"id": b["id"], "name": b["name"], "tower": b["tower"], "risk": b["risk"],
                       "risk_pct": b["risk_pct"], "stop_atr": b["stop_atr"],
                       "book_start": b["book"], "book": books.get(b["id"], b["book"]),
-                      "trades": len(pn), "wins": len(wins), "total": round(sum(pn), 2),
+                      "trades": len(pn), "on_rule": sum(1 for r in rows if r["rule"] == rule["rule"]),
+                      "wins": len(wins), "total": round(sum(pn), 2),
                       "charged": round(sum(ch), 2),
                       "avg_win": round(sum(wins) / len(wins), 2) if wins else None,
                       "avg_loss": round(sum(losses) / len(losses), 2) if losses else None,
@@ -169,7 +172,9 @@ def build(repo: Path) -> dict:
     latest = max(out_days) if out_days else None
     now = datetime.now(ZoneInfo("America/New_York"))
     return {"built": now.strftime("%b %-d, %Y %-I:%M %p") + " ET", "built_at": int(now.timestamp() * 1000),
-            "rule": rule["rule"], "latest": latest,
+            "rule": rule["rule"] + (" (totals include " + ", ".join(v for v in versions if v != rule["rule"]) + ")"
+                                    if len(versions) > 1 else ""),
+            "rule_id": rule["rule"], "latest": latest,
             "first": history[0]["key"] if history else None,
             "verdict_at": rule["pass_mark"]["first_verdict_at_trades_per_bot"],
             "daily_loss_pct": rule["settings"]["daily_loss_pct"],
