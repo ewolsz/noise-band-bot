@@ -2,7 +2,7 @@
 
 Fixes and changes that are not rule changes go here, newest first. A change to any setting in the rule file is a new rule version instead.
 
-## 2026-12-21 (Mon, about 7:30 PM) — towers_v3 held before any trade; towers_v2 keeps trading (Evan)
+## 2026-12-21 (Mon, about 6:00 PM) — towers_v3 held before any trade; towers_v2 keeps trading (Evan)
 
 Evan, the same evening: "Lets hold towers v3 and refine it throughout the week, test it compared to v2's results but let v2 do the actual run ... i want v2 running for the rest of the week, and as we refine v3 and get ready to implement it next week."
 
