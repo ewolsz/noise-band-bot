@@ -61,6 +61,7 @@ def build(design: str, data: dict | None) -> str:
     s = swap(s, "if(simT<tBefore || (repBefore && !market.replay)){ rebuildTape(); drawTape(); }",
              "if(simT<tBefore || (repBefore && !market.replay) || market.jumped){ market.jumped=false; rebuildTape(); drawTape(); }")
     s = extras(s)
+    s = rooms(s)
     if data is not None:
         blob = json.dumps(data, separators=(",", ":")).replace("<", "\\u003c")
         s = swap(s, '<script type="importmap">', "<script>window.__DATA__=" + blob + ";</script>\n\n"
@@ -91,6 +92,21 @@ def extras(s: str) -> str:
              (HERE / "extras.js").read_text() + "  // ---------- per-frame ----------\n  const dummy=new THREE.Object3D();")
     s = swap(s, "jumboT+=dt; if(jumboT>1){ jumboT=0; paintJumbo(); }", "jumboT+=dt; if(jumboT>1){ jumboT=0; paintJumbo(); }\n    extrasUpdate(dt, tsec);")
     s = swap(s, "  CITY.poke=kind=>{\n", "  CITY.poke=kind=>{\n    extrasPoke(kind);\n")
+    return s
+
+
+def rooms(s: str) -> str:
+    """Evan, 21 December 2026: the third tower is the Sears Tower (the design calls it
+    by its later name), the Empire State room honours the ironworkers who built it,
+    and the Sears Tower room has tributes to the Bears and to Al Capone."""
+    parts = (HERE / "rooms.js").read_text().split("//@@ ")
+    snip = {p.split("\n", 1)[0].strip(): p.split("\n", 1)[1] for p in parts if p.strip()}
+    s = swap(s, "'willis':{ name:'Willis Tower'", "'willis':{ name:'Sears Tower'")
+    s = swap(s, "    plant(add, 8.0,5.9,1.0, brass);\n    return (dt,T,e)=>{\n      const hot=e>1.5?1.4:1;\n      ball.rotation.y+=dt*0.22;",
+             "    plant(add, 8.0,5.9,1.0, brass);\n" + snip["empire-state"] +
+             "    return (dt,T,e)=>{\n      const hot=e>1.5?1.4:1;\n      ball.rotation.y+=dt*0.22; ironTick(dt,T);")
+    s = swap(s, "    im.instanceColor.needsUpdate=true; grp.add(im);\n  });\n\n  // ===== Empire State Building",
+             "    im.instanceColor.needsUpdate=true; grp.add(im);\n" + snip["willis"] + "  });\n\n  // ===== Empire State Building")
     return s
 
 

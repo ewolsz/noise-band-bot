@@ -2,6 +2,15 @@
 
 Fixes and changes that are not rule changes go here, newest first. A change to any setting in the rule file is a new rule version instead.
 
+## 2026-12-21 (Mon, before the open) — Sears Tower and two room tributes (no effect on trading)
+
+Evan's third round on the page:
+
+- The IWM tower is now the Sears Tower in place of the Transamerica Pyramid (`towers/page/build_data.py`, landmark `willis`; the design already had the building and a Chicago loft room for it, and the page now names it Sears Tower).
+- Empire State room (SPY): a hung steel beam with a riveting gang, a hot rivet tossed from heater to catcher, and a plate "For the ironworkers who raised it, 1930–31".
+- Sears Tower room (IWM): a "Bear down, Chicago" banner with navy and orange pennants and a football; over the pool table a billiard lamp with a sign reserving it for A. Capone, his hat, a lit cigar and a violin case. No team logo and no likeness of a person is drawn.
+- Added through `towers/page/rooms.js` and `build_page.py`; the design file is unchanged. Checked in a headless browser: no page errors, both rooms open, city finds still answer taps (`roomtest.py`, `extratest.py`). Rooms were checked at desktop width only.
+
 ## 2026-12-21 (Mon, before the open) — more city additions on the page (no effect on trading)
 
 Evan's second round on the city, through `towers/page/extras.js` as before:

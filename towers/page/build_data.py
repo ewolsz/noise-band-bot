@@ -23,7 +23,7 @@ KEEP_DAYS = 20                      # days that can be replayed on the page
 # page to decide when to pause; the bot itself asks Alpaca's calendar. Extend before the end of 2027.
 CLOSED = ["2026-12-25", "2027-01-01", "2027-01-18", "2027-02-15", "2027-03-26", "2027-05-31",
           "2027-06-18", "2027-07-05", "2027-09-06", "2027-11-25", "2027-12-24"]
-LANDMARKS = {"QQQ": "one-wtc", "SPY": "empire-state", "IWM": "transamerica"}
+LANDMARKS = {"QQQ": "one-wtc", "SPY": "empire-state", "IWM": "willis"}
 
 
 def secs(hms: str) -> int:
