@@ -396,6 +396,29 @@ class TheBotSendingToTheRelay(RelayCase):
         self.assertNotIn(PUSH, log)
         self.assertNotIn("127.0.0.1:9", log)
 
+    def test_the_connection_test_says_what_is_wrong_without_showing_a_secret(self):
+        r = self.relay()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            good = TB.cmd_relay_test(sink=LR.RelaySink(r.url, PUSH, background=False))
+            bad_token = TB.cmd_relay_test(sink=LR.RelaySink(r.url, "not-the-token", background=False))
+            nowhere = TB.cmd_relay_test(sink=LR.RelaySink("http://127.0.0.1:9", PUSH, background=False))
+            unset = TB.cmd_relay_test(sink=LR.RelaySink("", "", background=False))
+        self.assertEqual((good, bad_token, nowhere, unset), (True, False, False, False))
+        text = out.getvalue()
+        self.assertIn("the relay took the update", text)
+        self.assertIn("HTTPError 401", text)
+        self.assertIn("are not the same", text)
+        self.assertIn("could not be reached", text)
+        self.assertIn("empty or missing", text)
+        for secret in (PUSH, "not-the-token", r.url, "127.0.0.1:9"):
+            self.assertNotIn(secret, text)
+        s = r.state()
+        self.assertEqual((s["trades"], s["open"], s["bars"]), ([], [], {}))
+        self.assertIn("No trade was made", s["note"])
+        session = (ROOT / ".github" / "workflows" / "towers-session.yml").read_text()
+        self.assertIn("relay-test) python3 towers/tower_bot.py relay-test ;;", session)
+
     def test_a_whole_paper_day_arrives_at_the_relay_as_the_bot_recorded_it(self):
         r = self.relay()
         plain = TT.Harness(TB.at(TT.MON, "09:20"), rule=TT.RULE2)

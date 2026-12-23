@@ -60,6 +60,7 @@ class RelaySink:
         self._fails = 0
         self._dirty = False
         self.sent = 0
+        self.last_error = ""
 
     @classmethod
     def from_env(cls) -> "RelaySink":
@@ -154,8 +155,9 @@ class RelaySink:
             self._fails += 1
             with self._lock:
                 self._dirty = True                       # try again with the newest picture after a wait
-            if self._fails in (1, 10) or self._fails % 100 == 0:
-                print(f"[live relay: send not taken ({type(e).__name__}), {self._fails} in a row]", flush=True)
+            self.last_error = f"{type(e).__name__}" + (f" {e.code}" if isinstance(getattr(e, "code", None), int) else "")
+            if self._fails in (1, 10) or self._fails % 100 == 0:           # the kind of error and its number only:
+                print(f"[live relay: send not taken ({self.last_error}), {self._fails} in a row]", flush=True)   # never its text
             return False
 
     def send_if_due(self) -> bool:

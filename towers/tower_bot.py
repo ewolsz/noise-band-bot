@@ -1176,10 +1176,39 @@ def cmd_feed_test(feed=None, now_fn=now_et) -> bool:
     return ok
 
 
+RELAY_TEST_HINTS = {"HTTPError 401": "the relay did not accept the token: RELAY_PUSH_TOKEN on GitHub and on the "
+                                     "host are not the same",
+                    "HTTPError 404": "nothing answers at that address: check RELAY_URL is the service's own address",
+                    "HTTPError 503": "the relay is running but is missing RELAY_PUSH_TOKEN or VIEW_PASSWORD",
+                    "URLError": "the address could not be reached: check RELAY_URL, and that the service is live"}
+
+
+def cmd_relay_test(sink=None, now_fn=now_et) -> bool:
+    """Send one empty picture to the live relay. Touches no order and no account: it never talks to the broker."""
+    if sink is None:
+        env = LR.RelaySink.from_env()
+        sink = LR.RelaySink(env.url, env.token, background=False)
+    if not sink.on:
+        print("Live relay test: RELAY_URL or RELAY_PUSH_TOKEN is empty or missing.", flush=True)
+        return False
+    when = now_fn()
+    sink.update({"day": when.strftime("%Y-%m-%d"), "t": when.strftime("%H:%M:%S"), "rule": load_rule()["rule"],
+                 "watch_only": False, "closed": False, "towers": {}, "open": [], "bots": [], "trades": [],
+                 "note": "Connection test from the bot: the relay is reachable. No trade was made."})
+    ok = sink.sent >= 1
+    if ok:
+        print("Live relay test: the relay took the update.", flush=True)
+    else:
+        why = RELAY_TEST_HINTS.get(sink.last_error) or RELAY_TEST_HINTS.get(sink.last_error.split(" ")[0], "")
+        print(f"Live relay test: the update was NOT taken ({sink.last_error or 'no answer'})."
+              + (f" Likely cause: {why}." if why else ""), flush=True)
+    return ok
+
+
 def main(argv=None):
     p = argparse.ArgumentParser()
     sub = p.add_subparsers(dest="cmd", required=True)
-    for name in ("session", "status", "look", "flatten", "ranges", "feed-test"):
+    for name in ("session", "status", "look", "flatten", "ranges", "feed-test", "relay-test"):
         sub.add_parser(name)
     rp = sub.add_parser("report")
     rp.add_argument("--out", default="report")
@@ -1188,6 +1217,8 @@ def main(argv=None):
         return cmd_report(Path(a.out))
     if a.cmd == "feed-test":
         return cmd_feed_test()
+    if a.cmd == "relay-test":
+        return cmd_relay_test()
     api = Alpaca()
     if a.cmd == "session":
         return cmd_session(api)
