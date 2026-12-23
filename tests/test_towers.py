@@ -20,6 +20,7 @@ sys.path.insert(0, str(ROOT / "towers"))
 import tower_bot as TB      # noqa: E402
 import tower_rules as R     # noqa: E402
 import set_toggle as ST     # noqa: E402
+import live_feed as LF      # noqa: E402
 
 ET = TB.ET
 V1_FILE = ROOT / "towers" / "rules" / "towers_v1.json"
@@ -496,9 +497,10 @@ class FakeBroker:
 
 
 class Harness:
-    def __init__(self, start, watch_only=False, seed=1, drift=None, rule=None, shadow=None):
+    def __init__(self, start, watch_only=False, seed=1, drift=None, rule=None, shadow=None, feed=None):
         self.rule = rule or RULE
         self.shadow = shadow
+        self.feed = feed if feed is not None else LF.LiveFeed(None)
         self.tmp = tempfile.TemporaryDirectory()
         self.dir = Path(self.tmp.name)
         self.vault = self.dir / "vault"
@@ -527,7 +529,8 @@ class Harness:
             def entries(self, today, i):
                 seen.append(i)
                 return super().entries(today, i)
-        return Recording(self.api, self.rule, shadow=self.shadow, vault=self.vault, toggles_file=self.toggles,
+        return Recording(self.api, self.rule, shadow=self.shadow, feed=self.feed, vault=self.vault,
+                         toggles_file=self.toggles,
                          now_fn=self.clock.now, sleep_fn=self.clock.sleep,
                          notify_fn=lambda t, b="": self.notes.append((t, b)))
 
@@ -904,3 +907,183 @@ class RangesCheckTest(unittest.TestCase):
             self.assertIn(f"{sym}: 20 days. Average SIP 4.00, IEX 2.00. IEX as a share of SIP: median 0.50", joined)
         self.assertNotIn("200", joined.split("No orders sent.")[1].split("QQQ:")[0])
 
+
+
+# ---------------------------------------------------------------------------
+# the live trade feed
+# ---------------------------------------------------------------------------
+
+class FakeFeed:
+    """Stands in for the Discord feed: keeps the lines the bot posts."""
+    on = True
+
+    def __init__(self, broken=False):
+        self.lines, self.flushed, self.broken = [], 0, broken
+
+    def post(self, line):
+        if self.broken:
+            raise RuntimeError("feed down")
+        self.lines.append(line)
+
+    def flush(self, seconds=0):
+        if self.broken:
+            raise RuntimeError("feed down")
+        self.flushed += 1
+
+
+class LiveFeedTests(unittest.TestCase):
+    WHEN = datetime(2026, 12, 22, 9, 49, 10, tzinfo=TB.ET)
+
+    def feed(self, answers=None):
+        """A feed that sends in the calling thread, to a pretend Discord that gives the listed answers."""
+        posts, waits, answers = [], [], list(answers or [])
+
+        def send(url, text):
+            self.assertEqual(url, "https://example.invalid/hook")
+            a = answers.pop(0) if answers else 0.0
+            if isinstance(a, Exception):
+                raise a
+            if not a:
+                posts.append(text)
+            return a
+        f = LF.LiveFeed("https://example.invalid/hook", send=send, sleep=waits.append, background=False)
+        return f, posts, waits
+
+    def test_the_words_of_a_post(self):
+        self.assertEqual(LF.contract_words("QQQ261222P00667000"), "QQQ 667 PUT")
+        self.assertEqual(LF.contract_words("IWM261222C00266500"), "IWM 266.5 CALL")
+        self.assertEqual(LF.contract_words("odd"), "odd")
+        self.assertEqual(LF.bought_line("qqq-og", 5, "QQQ261222P00667000", 1.35, self.WHEN),
+                         "🔵 **QQQ Mod** BOUGHT 5× QQQ 667 PUT @ 1.35 · Tue 12/22 · 9:49:10 AM ET")
+        won = LF.sold_line("qqq-og", 5, "QQQ261222P00667000", 1.44, "profit lock", self.WHEN,
+                           pnl=45.0, pct=6.7, held=32)
+        self.assertEqual(won, "✅ **QQQ Mod** SOLD 5× QQQ 667 PUT @ 1.44 · **+$45** (+6.7%) · profit lock · "
+                              "held 32s · Tue 12/22 · 9:49:10 AM ET")
+        lost = LF.sold_line("iwm", 8, "IWM261222P00266000", 0.61, "max loss", self.WHEN,
+                            pnl=-152.0, pct=-23.8, held=140)
+        self.assertTrue(lost.startswith("🔻 **IWM** SOLD 8× IWM 266 PUT @ 0.61 · **-$152** (-23.8%) · max loss"))
+        part = LF.sold_line("spy", 2, "SPY261222C00728000", 1.10, "profit lock", self.WHEN, still_held=2)
+        self.assertIn("2 still held", part)
+        text = LF.summary_lines("Tue 12/22", "towers_v2",
+                                [{"id": "qqq", "events": 3, "good": 2, "value": 120.4},
+                                 {"id": "iwm", "events": 2, "good": 0, "value": -80.0}], -15.0)
+        self.assertIn("QQQ Low: 3 trades · 2W / 1L · +$120", text)
+        self.assertIn("Total: 5 trades · 2W / 3L · +$40 as filled · -$15 with the spread charged", text)
+        self.assertIn("paper", text)
+
+    def test_with_no_link_the_feed_is_off(self):
+        f = LF.LiveFeed(None)
+        self.assertFalse(f.on)
+        f.post("a line")
+        f.flush()
+        self.assertEqual((f.waiting(), f.sent), (0, 0))
+        self.assertIsNone(f._thread)
+
+    def test_lines_waiting_together_go_out_as_one_post(self):
+        f, posts, _ = self.feed()
+        for i in range(5):
+            f.post(f"line {i}")
+        f.flush()
+        self.assertEqual(posts, ["line 0\nline 1\nline 2\nline 3\nline 4"])
+        self.assertEqual((f.sent, f.dropped, f.waiting()), (1, 0, 0))
+
+    def test_no_post_is_longer_than_discord_allows(self):
+        f, posts, _ = self.feed()
+        for i in range(60):
+            f.post(f"{i:02d} " + "x" * 97)
+        f.flush()
+        self.assertGreater(len(posts), 1)
+        self.assertTrue(all(len(p) <= 2000 for p in posts))
+        self.assertEqual("\n".join(posts).count("\n") + 1, 60, "every line arrives, in order")
+        self.assertEqual([ln[:2] for p in posts for ln in p.split("\n")], [f"{i:02d}" for i in range(60)])
+
+    def test_when_discord_says_wait_the_post_is_sent_again_after_the_wait(self):
+        f, posts, waits = self.feed(answers=[1.5, 0.0])
+        f.post("a trade")
+        self.assertTrue(f.send_one())
+        self.assertEqual((posts, waits, f.dropped), (["a trade"], [1.5], 0))
+
+    def test_a_post_that_cannot_be_delivered_is_dropped_and_counted_and_nothing_is_raised(self):
+        f, posts, _ = self.feed(answers=[ValueError("unknown url type: 'https://example.invalid/hook'")])
+        f.post("one")
+        f.post("two")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            f.flush()
+        self.assertEqual((posts, f.dropped), ([], 2))
+        self.assertNotIn("example.invalid", out.getvalue(), "the link is never printed")
+        f.post("three")
+        f.flush()
+        self.assertEqual(posts, ["(2 earlier lines were not delivered)\nthree"])
+
+    def test_the_queue_does_not_grow_without_limit(self):
+        f = LF.LiveFeed("https://example.invalid/hook", send=lambda u, t: 0.0, background=False)
+        for i in range(LF.MAX_WAITING + 25):
+            f.post(f"line {i}")
+        self.assertEqual((f.waiting(), f.dropped), (LF.MAX_WAITING, 25))
+
+    def test_posts_are_far_enough_apart_for_discords_limit(self):
+        self.assertLessEqual(60 / LF.MIN_GAP, 30)
+        self.assertLessEqual(2 / LF.MIN_GAP, 5)
+        self.assertLess(LF.MAX_CHARS, 2000)
+
+    def test_a_paper_day_posts_every_buy_and_every_sale_and_changes_no_trade(self):
+        plain = Harness(TB.at(MON, "09:20"), rule=RULE2)
+        self.addCleanup(plain.close)
+        plain.jobs()
+        feed = FakeFeed()
+        h = Harness(TB.at(MON, "09:20"), rule=RULE2, feed=feed)
+        self.addCleanup(h.close)
+        h.jobs()
+        rows = h.trades()
+        self.assertTrue(rows)
+        self.assertEqual(rows, plain.trades(), "the feed changes no trade")
+        self.assertEqual(len(h.api.orders_), len(plain.api.orders_), "and places no order")
+        bought = [x for x in feed.lines if " BOUGHT " in x]
+        closed = [x for x in feed.lines if x.startswith(("✅", "🔻"))]
+        self.assertEqual(len(bought), len(rows), "one post for each buy")
+        self.assertEqual(len(closed), len(rows), "one post for each closed trade")
+        by_key = {(LF.BOT_NAMES[r["bot"]], LF.contract_words(r["contract"]), r["exit_reason"],
+                   f"held {r['hold_sec']}s", f"({float(r['pnl_pct']):+.1f}%)"): r for r in rows}
+        matched = 0
+        for line in closed:
+            for key, r in by_key.items():
+                if all(k in line for k in key):
+                    shown = float(line.split("**")[3].replace("$", "").replace(",", ""))
+                    self.assertAlmostEqual(shown, float(r["pnl_usd"]), delta=1.0)
+                    matched += 1
+                    break
+        self.assertEqual(matched, len(closed), "each sale post carries its trade's own figures")
+        total = [x for x in feed.lines if x.startswith("📊")]
+        self.assertEqual(len(total), 1)
+        self.assertIn(f"Total: {len(rows)} trades", total[0])
+        self.assertIn("towers_v2", total[0])
+        self.assertGreaterEqual(feed.flushed, 1, "waiting posts are sent before the job ends")
+
+    def test_a_broken_feed_changes_no_trade_and_does_not_stop_the_day(self):
+        plain = Harness(TB.at(MON, "09:20"), rule=RULE2)
+        self.addCleanup(plain.close)
+        plain.jobs()
+        h = Harness(TB.at(MON, "09:20"), rule=RULE2, feed=FakeFeed(broken=True))
+        self.addCleanup(h.close)
+        h.jobs()
+        self.assertTrue(h.trades())
+        self.assertEqual(h.trades(), plain.trades())
+        self.assertTrue(h.wrapped(MON))
+
+    def test_the_real_bot_reads_the_link_from_the_environment_only(self):
+        import os
+        old = os.environ.pop("DISCORD_WEBHOOK_URL", None)
+        try:
+            self.assertFalse(LF.LiveFeed.from_env().on)
+            os.environ["DISCORD_WEBHOOK_URL"] = " https://example.invalid/hook "
+            self.assertEqual(LF.LiveFeed.from_env().url, "https://example.invalid/hook")
+        finally:
+            os.environ.pop("DISCORD_WEBHOOK_URL", None)
+            if old is not None:
+                os.environ["DISCORD_WEBHOOK_URL"] = old
+        session = (ROOT / ".github" / "workflows" / "towers-session.yml").read_text()
+        self.assertIn("DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}", session)
+        for f in (ROOT / "towers").rglob("*"):
+            if f.is_file() and f.suffix in (".py", ".json", ".md", ".yml"):
+                self.assertNotIn("discord.com/api/webhooks/", f.read_text(errors="ignore"), f)

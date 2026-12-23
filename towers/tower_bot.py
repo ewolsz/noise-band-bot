@@ -45,6 +45,7 @@ from zoneinfo import ZoneInfo
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import tower_rules as R  # noqa: E402
+import live_feed as LF  # noqa: E402
 
 ET = ZoneInfo("America/New_York")
 TRADING_URL = "https://paper-api.alpaca.markets"     # paper. Do not change.
@@ -304,8 +305,11 @@ class Tower:
 class Engine:
     def __init__(self, api, rule: dict | None = None, vault: Path = VAULT,
                  toggles_file: Path = TOGGLES_FILE, now_fn=now_et, sleep_fn=_time.sleep,
-                 notify_fn=notify, fetch_toggles=None, shadow="auto"):
+                 notify_fn=notify, fetch_toggles=None, shadow="auto", feed="auto"):
         self.api = api
+        if feed == "auto":                                 # the real bot posts each trade as it happens; tests say
+            feed = LF.LiveFeed.from_env() if rule is None else LF.LiveFeed(None)
+        self.feed = feed
         if shadow == "auto":                               # the real bot follows the held version; tests say which
             shadow = load_rule(SHADOW_FILE) if rule is None and SHADOW_FILE.exists() else None
         self.rule = rule or load_rule()
@@ -515,6 +519,14 @@ class Engine:
         self.events.append({"t": self.now().strftime("%H:%M:%S"), "unit": unit, "txt": text, "kind": kind})
         print(f"{self.now():%H:%M:%S} [{unit}] {text}", flush=True)
 
+    def tell(self, make_line):
+        """Put one line on the live feed. Whatever goes wrong here, the trade carries on."""
+        try:
+            if self.feed is not None and getattr(self.feed, "on", True):
+                self.feed.post(make_line())
+        except Exception as e:
+            print(f"[live feed: {type(e).__name__}]", flush=True)
+
     # -- entries ------------------------------------------------------------
 
     def contract_for(self, t: Tower, today: str, d: int, price: float):
@@ -653,6 +665,7 @@ class Engine:
                 "peak_bid": px, "half_sold": False, "loss_cap": self.shadow_caps.get(b.id)}}
         self.log(b.id, f"Bought {fq} x {contract} at ${px:.2f} ({'calls' if d > 0 else 'puts'}, "
                        f"{etype}, score {sc}). {t.symbol} {u:.2f}, stop gap {gap:.2f}.", "in")
+        self.tell(lambda: LF.bought_line(b.id, fq, contract, px, self.now()))
 
     # -- exits --------------------------------------------------------------
 
@@ -728,6 +741,7 @@ class Engine:
         if p["qty"] > 0:
             p["half_sold"] = True
             self.log(b.id, f"Sold {fq} x {p['contract']} at ${px:.2f} ({reason}); {p['qty']} still held.", "out")
+            self.tell(lambda: LF.sold_line(b.id, fq, p["contract"], px, reason, self.now(), still_held=p["qty"]))
             return
         cost = p["entry_px"] * p["qty0"] * 100
         pnl = p["proceeds"] - cost
@@ -759,6 +773,9 @@ class Engine:
         b.pos = None
         self.log(b.id, f"Sold {p['qty0']} x {p['contract']} at ${exit_px:.2f}: {money(pnl)} ({reason}).",
                  "good" if pnl > 0 else "bad")
+        self.tell(lambda: LF.sold_line(b.id, p["qty0"], p["contract"], exit_px, reason, now, pnl=pnl,
+                                       pct=(exit_px / p["entry_px"] - 1) * 100,
+                                       held=int((now - p["opened"]).total_seconds())))
 
     def flatten(self, today: str, reason: str):
         for _ in range(4):
@@ -875,12 +892,13 @@ class Engine:
         rows = [r for r in read_csv(self.vault / "trades.csv") if r["day"] == today]
         signals = [r for r in read_csv(self.vault / "signals.csv") if r["day"] == today]
         units, lines, hours = [], [], [0.0] * 7
-        books = {}
+        books, charged_all = {}, 0.0
         for b in self.bots:
             mine = [r for r in rows if r["bot"] == b.id]
             logged = sum(float(r["pnl_usd"]) for r in mine)
             wins = sum(float(r["pnl_usd"]) > 0 for r in mine)
             charged = sum(float(r["pnl_usd_spread_charged"]) for r in mine)
+            charged_all += charged
             books[b.id] = round(b.book + b.day_pnl, 2)
             units.append({"id": b.id, "value": round(b.day_pnl, 2), "events": len(mine), "good": wins})
             line = (f"{b.name}: {len(mine)} trades, {wins} winners, {money(b.day_pnl)} "
@@ -918,6 +936,16 @@ class Engine:
         body += "\nPaper account. Fewer than 100 trades per bot is too few to judge. Not financial advice."
         summary(f"### {head}\n\n" + body.replace("\n", "\n\n"))
         self.notify(head, body)
+        when = self.now()
+        day_words = f"{when.strftime('%a')} {when.month}/{when.day}"
+        if self.watch_only():
+            self.tell(lambda: f"📊 **Towers {day_words}** (paper): watch-only day, no orders. {note}".strip())
+        else:
+            self.tell(lambda: LF.summary_lines(day_words, self.rule["rule"], units, charged_all, note))
+        try:
+            self.feed.flush()                              # let the last posts go out before the job ends
+        except Exception as e:
+            print(f"[live feed: {type(e).__name__}]", flush=True)
 
 
 # ---------------------------------------------------------------------------
