@@ -25,10 +25,20 @@
   }
   function tone(x) { return x > 0 ? "up" : x < 0 ? "down" : ""; }
 
+  function inSession() {                                    // a weekday between 9:25 AM and 3:30 PM in New York
+    try {
+      var p = {}; new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+        .formatToParts(new Date()).forEach(function (x) { p[x.type] = x.value; });
+      var m = (+p.hour) * 60 + (+p.minute);
+      return p.weekday !== "Sat" && p.weekday !== "Sun" && m >= 565 && m <= 930;
+    } catch (e) { return true; }
+  }
+
   function status() {
     var box = $("status"), quiet = (Date.now() - lastHeard) / 1000, state, words;
     if (S.closed) { state = "done"; words = "Day done"; }
     else if (!lastHeard) { state = "wait"; words = S.day ? "Waiting for the bot" : "No session yet"; }
+    else if (quiet > 20 && !inSession()) { state = "wait"; words = "Waiting for the next session"; }
     else if (quiet > 20) { state = "off"; words = "No word for " + Math.round(quiet) + "s"; }
     else { state = "live"; words = "Live"; }
     box.dataset.state = state;
