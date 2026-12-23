@@ -1115,16 +1115,33 @@ def cmd_ranges(api, sessions: int = 20):
     return lines
 
 
+def cmd_feed_test(feed=None, now_fn=now_et) -> bool:
+    """Post one test line to the live feed. Touches no order and no account: it never talks to the broker."""
+    feed = feed if feed is not None else LF.LiveFeed.from_env()
+    if not feed.on:
+        print("Live feed test: no link is saved (the secret DISCORD_WEBHOOK_URL is empty or missing).", flush=True)
+        return False
+    when = now_fn()
+    feed.post(f"🧪 **Towers live feed test** · {LF.clock_words(when)} · the link works. "
+              f"No trade was made; this line only checks the connection.")
+    feed.flush(20)
+    ok = feed.sent >= 1 and not feed.dropped
+    print("Live feed test: " + ("the post was taken by Discord." if ok else "the post was NOT delivered."), flush=True)
+    return ok
+
+
 def main(argv=None):
     p = argparse.ArgumentParser()
     sub = p.add_subparsers(dest="cmd", required=True)
-    for name in ("session", "status", "look", "flatten", "ranges"):
+    for name in ("session", "status", "look", "flatten", "ranges", "feed-test"):
         sub.add_parser(name)
     rp = sub.add_parser("report")
     rp.add_argument("--out", default="report")
     a = p.parse_args(argv)
     if a.cmd == "report":
         return cmd_report(Path(a.out))
+    if a.cmd == "feed-test":
+        return cmd_feed_test()
     api = Alpaca()
     if a.cmd == "session":
         return cmd_session(api)

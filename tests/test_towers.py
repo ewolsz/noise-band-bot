@@ -1087,3 +1087,21 @@ class LiveFeedTests(unittest.TestCase):
         for f in (ROOT / "towers").rglob("*"):
             if f.is_file() and f.suffix in (".py", ".json", ".md", ".yml"):
                 self.assertNotIn("discord.com/api/webhooks/", f.read_text(errors="ignore"), f)
+
+    def test_the_feed_test_posts_one_line_and_never_touches_the_broker(self):
+        f, posts, _ = self.feed()
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertTrue(TB.cmd_feed_test(feed=f, now_fn=lambda: self.WHEN))
+        self.assertEqual(len(posts), 1)
+        self.assertIn("live feed test", posts[0])
+        self.assertIn("No trade was made", posts[0])
+        self.assertIn("taken by Discord", out.getvalue())
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertFalse(TB.cmd_feed_test(feed=LF.LiveFeed(None)))
+        self.assertIn("no link is saved", out.getvalue())
+        bad, posts2, _ = self.feed(answers=[RuntimeError("Discord answered 404")])
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertFalse(TB.cmd_feed_test(feed=bad, now_fn=lambda: self.WHEN))
+        self.assertIn("NOT delivered", out.getvalue())
+        session = (ROOT / ".github" / "workflows" / "towers-session.yml").read_text()
+        self.assertIn("feed-test) python3 towers/tower_bot.py feed-test ;;", session)
