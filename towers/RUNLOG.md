@@ -2,6 +2,17 @@
 
 Fixes and changes that are not rule changes go here, newest first. A change to any setting in the rule file is a new rule version instead.
 
+## 2026-12-22 (Tue, about midnight) — live feed and live relay switched on for Wednesday 23 December (Evan)
+
+Evan: "ok secrets are in there. if its all set up, lets do it for tomorrow."
+
+- `live-feed` merged into `main`. The rule traded is unchanged (`towers_v2`); no rule, switch or setting file is in the merge.
+- Checked before the merge, from GitHub, with no orders: the Discord test post was taken by Discord, and the relay took a test update sent with the saved `RELAY_URL` and `RELAY_PUSH_TOKEN` (new command `relay-test`, which also says what is wrong if an update is not taken).
+- All 117 tests pass on `main` (bot self-check 60 of 60).
+- The session job that was waiting on the old code was cancelled and a fresh one started; its self-check is recorded below this entry's commit in the Actions log.
+- First real session with both on: Wednesday 23 December. Thursday is an early close (the towers sit out) and Friday a holiday.
+- If either one misbehaves: delete the GitHub secret (`DISCORD_WEBHOOK_URL`, or `RELAY_URL`) and it is off from the next job; trading is not affected either way.
+
 ## 2026-12-22 (Tue, late evening) — live relay built on the branch `live-feed`; not yet on `main` (Evan)
 
 Evan, on what he wants from the live view: "I really want to make the Scalp city page able to do the live trading", and then "You can do it now".
