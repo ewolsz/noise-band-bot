@@ -37,6 +37,10 @@ The full rule, its settings and its pass mark are in `towers/rules/towers_v2.jso
 | `.github/workflows/towers-session.yml` | The chain of jobs that waits for, trades and wraps up each session. |
 | `.github/workflows/towers-switches.yml` | A form to flip a switch from the GitHub app. |
 
+## Live trade feed
+
+`live_feed.py` posts each buy, each sale and the day's totals to a private Discord channel as they happen. It is on only when the GitHub secret `DISCORD_WEBHOOK_URL` is saved; the link is never written anywhere in this repository. It runs beside the trading on its own thread and cannot change or delay a trade.
+
 ## Switches
 
 Per tower: `auto_trading`, `stop_loss`, `daily_loss_limit`, `trend_filter`, `trailing_stops`, `chop_filter`, `profit_lock`.

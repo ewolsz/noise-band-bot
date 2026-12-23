@@ -2,6 +2,17 @@
 
 Fixes and changes that are not rule changes go here, newest first. A change to any setting in the rule file is a new rule version instead.
 
+## 2026-12-22 (Tue evening) — live trade feed built on the branch `live-feed`; not yet on `main` (Evan)
+
+Evan: "make it a live bot where I can see the exact trades the bot makes in real time" and, of the two routes put to him, "Lets do 1 first" (a feed of every buy and sell to a private Discord channel of his own).
+
+- **What it does** (`towers/live_feed.py`): the bot posts one line for each buy, each sale and the end-of-day totals. A line is put in a queue and the bot moves on at once; a background thread sends what is waiting to the channel's webhook. Lines waiting at the same moment go out as one post, and posts are at least 2.2 seconds apart (Discord allows a webhook about 30 posts a minute).
+- **It cannot change or delay a trade.** A test runs the same pretend day with and without the feed, and with a feed that fails on every call, and requires identical trades and the same number of orders each time. A post that cannot be delivered is dropped and counted.
+- **The link is a secret.** It is read from the environment (`DISCORD_WEBHOOK_URL`, a GitHub secret Evan creates) and passed to the session step in `towers-session.yml`. It is never printed, logged or written to a file; errors print only their type. With no secret saved the feed is off and the bot runs exactly as before.
+- **Not a rule change:** no entry, exit, size or setting is touched.
+- Self-check 50 of 50 (11 new tests); all 83 tests in the repository pass. The sender was also run against a local stand-in for Discord: a post left the bot's call in under a millisecond, a "wait" answer was obeyed, and 40 lines in 2 seconds arrived as 2 posts with none dropped. It has not posted to Discord itself yet.
+- **To switch on:** Evan saves the secret; the branch is merged into `main`; the waiting session job is cancelled and a fresh one started so it runs the new code.
+
 ## 2026-12-21 (Mon, about 6:00 PM) — towers_v3 held before any trade; towers_v2 keeps trading (Evan)
 
 Evan, the same evening: "Lets hold towers v3 and refine it throughout the week, test it compared to v2's results but let v2 do the actual run ... i want v2 running for the rest of the week, and as we refine v3 and get ready to implement it next week."
