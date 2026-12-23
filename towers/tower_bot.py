@@ -46,6 +46,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import tower_rules as R  # noqa: E402
 import live_feed as LF  # noqa: E402
+import live_relay as LR  # noqa: E402
 
 ET = ZoneInfo("America/New_York")
 TRADING_URL = "https://paper-api.alpaca.markets"     # paper. Do not change.
@@ -163,6 +164,14 @@ def read_csv(path: Path) -> list:
         return []
     with path.open(newline="") as f:
         return list(csv.DictReader(f))
+
+
+def live_row(r: dict) -> dict:
+    """One closed trade, cut down to what the live page shows."""
+    return {"bot": r["bot"], "side": r["side"], "contract": r["contract"], "qty": int(float(r["qty"])),
+            "in": r["entry_time"], "out": r["exit_time"], "paid": float(r["entry_price"]),
+            "sold": float(r["exit_price"]), "pnl": float(r["pnl_usd"]), "pct": float(r["pnl_pct"]),
+            "why": r["exit_reason"], "held": int(float(r["hold_sec"])), "type": r["entry_type"]}
 
 
 def money(x: float) -> str:
@@ -305,8 +314,12 @@ class Tower:
 class Engine:
     def __init__(self, api, rule: dict | None = None, vault: Path = VAULT,
                  toggles_file: Path = TOGGLES_FILE, now_fn=now_et, sleep_fn=_time.sleep,
-                 notify_fn=notify, fetch_toggles=None, shadow="auto", feed="auto"):
+                 notify_fn=notify, fetch_toggles=None, shadow="auto", feed="auto", relay="auto"):
         self.api = api
+        if relay == "auto":                                # the real bot sends the day so far to the live relay
+            relay = LR.RelaySink.from_env() if rule is None else LR.RelaySink(None, None)
+        self.relay = relay
+        self.live_rows: list = []                          # today's closed trades, as the live page shows them
         if feed == "auto":                                 # the real bot posts each trade as it happens; tests say
             feed = LF.LiveFeed.from_env() if rule is None else LF.LiveFeed(None)
         self.feed = feed
@@ -519,6 +532,25 @@ class Engine:
         self.events.append({"t": self.now().strftime("%H:%M:%S"), "unit": unit, "txt": text, "kind": kind})
         print(f"{self.now():%H:%M:%S} [{unit}] {text}", flush=True)
 
+    def live_tick(self, today: str, closed: bool = False, note: str = ""):
+        """Hand the live relay a picture of the day so far. Whatever goes wrong here, trading carries on."""
+        try:
+            if self.relay is None or not getattr(self.relay, "on", True):
+                return
+            towers = {}
+            for sym, t in self.towers.items():
+                towers[sym] = {"bars": t.bars or [], "level": t.read["level"] if t.read else None,
+                               "range": [t.read["low"], t.read["high"]] if t.read else None}
+            held = [{"bot": b.id, "side": "call" if b.pos["d"] > 0 else "put", "contract": b.pos["contract"],
+                     "qty": b.pos["qty"], "in": b.pos["opened"].strftime("%H:%M:%S"), "paid": b.pos["entry_px"],
+                     "bid": b.pos.get("last_bid"), "u": b.pos.get("last_u")} for b in self.bots if b.pos]
+            self.relay.update({"day": today, "t": self.now().strftime("%H:%M:%S"), "rule": self.rule["rule"],
+                               "watch_only": self.watch_only(), "closed": closed, "note": note, "towers": towers,
+                               "open": held, "bots": [{"id": b.id, "pnl": round(b.day_pnl, 2)} for b in self.bots],
+                               "trades": self.live_rows})
+        except Exception as e:
+            print(f"[live relay: {type(e).__name__}]", flush=True)
+
     def tell(self, make_line):
         """Put one line on the live feed. Whatever goes wrong here, the trade carries on."""
         try:
@@ -686,6 +718,7 @@ class Engine:
             p = b.pos
             u = trades.get(b.tower)
             bid, ask = quotes.get(p["contract"], (0, 0))
+            p["last_bid"], p["last_u"] = (bid or None), (u or None)      # for the live page only
             if force:
                 action, reason = "all", force
             else:
@@ -751,7 +784,7 @@ class Engine:
         charged = pnl - 0.5 * (spread_in + spread_out) * 100 * p["qty0"]
         now = self.now()
         side = "call" if p["d"] > 0 else "put" if p["d"] < 0 else ("call" if "C" in p["contract"][-9:] else "put")
-        append_csv(self.vault / "trades.csv", TRADE_FIELDS, {
+        rec = {
             "day": today, "rule": self.rule["rule"], "bot": b.id, "tower": b.tower,
             "entry_type": p["etype"], "side": side, "contract": p["contract"], "qty": p["qty0"],
             "entry_time": p["opened"].strftime("%H:%M:%S"), "exit_time": now.strftime("%H:%M:%S"),
@@ -767,7 +800,9 @@ class Engine:
             "max_loss": f"{p['max_loss']:.2f}", "entry_bid": p["entry_bid"], "entry_ask": p["entry_ask"],
             "exit_bid": bid or "", "exit_ask": ask or "",
             "toggles": json.dumps(self.tg(b.tower, b.id), separators=(",", ":")),
-            "note": "; ".join(x for x in (R.path_note(p), self.shadow_note(p), p["note"]) if x)})
+            "note": "; ".join(x for x in (R.path_note(p), self.shadow_note(p), p["note"]) if x)}
+        append_csv(self.vault / "trades.csv", TRADE_FIELDS, rec)
+        self.live_rows.append(live_row(rec))
         b.day_pnl += pnl
         b.last_win_dir = p["d"] if pnl > 0 else 0
         b.pos = None
@@ -812,6 +847,11 @@ class Engine:
         self.load_state(today)
         self.load_history(today)
         self.done_idx = -1
+        try:                                               # after a handover the live page keeps the morning's trades
+            self.live_rows = [live_row(r) for r in read_csv(self.vault / "trades.csv") if r["day"] == today]
+        except Exception as e:
+            self.live_rows = []
+            print(f"[live relay: {type(e).__name__}]", flush=True)
         if self.now() >= flat_t:                      # the first start of the day came too late
             self.flatten(today, "end of day")
             self.wrap_up(today, note=f"NO SESSION RAN TODAY: the first start arrived at "
@@ -848,6 +888,7 @@ class Engine:
                 print(f"[tick error {self.errors}: {str(e)[:200]}]", flush=True)
                 if self.errors == 12:
                     self.notify("Towers: repeated errors", str(e)[:200])
+            self.live_tick(today)
             if ending and not self.open_bots():
                 self.save_feed(today)
                 summary(f"Handing over to a fresh job at {self.now():%H:%M:%S}.")
@@ -946,6 +987,11 @@ class Engine:
             self.feed.flush()                              # let the last posts go out before the job ends
         except Exception as e:
             print(f"[live feed: {type(e).__name__}]", flush=True)
+        self.live_tick(today, closed=True, note=note)
+        try:
+            self.relay.flush()
+        except Exception as e:
+            print(f"[live relay: {type(e).__name__}]", flush=True)
 
 
 # ---------------------------------------------------------------------------

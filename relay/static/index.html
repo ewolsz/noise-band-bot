@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Scalp City · live</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <h1>Scalp City <span class="live-word">live</span></h1>
+    <span class="tag">paper</span>
+    <span class="tag" id="rule"></span>
+  </div>
+  <div class="status" id="status" data-state="wait">
+    <span class="dot" aria-hidden="true"></span>
+    <span id="status-text">Connecting</span>
+    <span class="clock" id="clock"></span>
+  </div>
+</header>
+
+<main>
+  <p class="note" id="note" hidden></p>
+
+  <section aria-labelledby="h-bots">
+    <h2 id="h-bots">Bots today</h2>
+    <div class="bots" id="bots"></div>
+  </section>
+
+  <section aria-labelledby="h-towers">
+    <h2 id="h-towers">Towers</h2>
+    <div class="towers" id="towers"></div>
+  </section>
+
+  <section aria-labelledby="h-open">
+    <h2 id="h-open">Open now <span class="count" id="open-count">0</span></h2>
+    <div class="scroll">
+      <table id="open">
+        <thead><tr><th>Bot</th><th>Contract</th><th class="r">Qty</th><th class="r">Paid</th><th class="r">Bid</th><th class="r">Now</th><th class="r">Held</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <p class="empty" id="open-empty">No open trades</p>
+  </section>
+
+  <section aria-labelledby="h-trades">
+    <h2 id="h-trades">Trades today <span class="count" id="trade-count">0</span></h2>
+    <div class="scroll">
+      <table id="trades">
+        <thead><tr><th>Sold</th><th>Bot</th><th>Contract</th><th class="r">Qty</th><th class="r">Paid</th><th class="r">Sold at</th><th class="r">Result</th><th class="r">%</th><th>Exit</th><th class="r">Held</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <p class="empty" id="trades-empty">No trades yet</p>
+  </section>
+</main>
+
+<footer>Paper account · results as filled · not financial advice</footer>
+<script src="/app.js"></script>
+</body>
+</html>

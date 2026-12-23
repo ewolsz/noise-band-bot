@@ -21,6 +21,7 @@ import tower_bot as TB      # noqa: E402
 import tower_rules as R     # noqa: E402
 import set_toggle as ST     # noqa: E402
 import live_feed as LF      # noqa: E402
+import live_relay as LR     # noqa: E402
 
 ET = TB.ET
 V1_FILE = ROOT / "towers" / "rules" / "towers_v1.json"
@@ -497,10 +498,11 @@ class FakeBroker:
 
 
 class Harness:
-    def __init__(self, start, watch_only=False, seed=1, drift=None, rule=None, shadow=None, feed=None):
+    def __init__(self, start, watch_only=False, seed=1, drift=None, rule=None, shadow=None, feed=None, relay=None):
         self.rule = rule or RULE
         self.shadow = shadow
         self.feed = feed if feed is not None else LF.LiveFeed(None)
+        self.relay = relay if relay is not None else LR.RelaySink(None, None)
         self.tmp = tempfile.TemporaryDirectory()
         self.dir = Path(self.tmp.name)
         self.vault = self.dir / "vault"
@@ -529,7 +531,7 @@ class Harness:
             def entries(self, today, i):
                 seen.append(i)
                 return super().entries(today, i)
-        return Recording(self.api, self.rule, shadow=self.shadow, feed=self.feed, vault=self.vault,
+        return Recording(self.api, self.rule, shadow=self.shadow, feed=self.feed, relay=self.relay, vault=self.vault,
                          toggles_file=self.toggles,
                          now_fn=self.clock.now, sleep_fn=self.clock.sleep,
                          notify_fn=lambda t, b="": self.notes.append((t, b)))
@@ -1105,3 +1107,185 @@ class LiveFeedTests(unittest.TestCase):
         self.assertIn("NOT delivered", out.getvalue())
         session = (ROOT / ".github" / "workflows" / "towers-session.yml").read_text()
         self.assertIn("feed-test) python3 towers/tower_bot.py feed-test ;;", session)
+
+
+# ---------------------------------------------------------------------------
+# the live relay sink (the bot's side; the relay server has its own tests in test_relay.py)
+# ---------------------------------------------------------------------------
+
+class FakeRelay:
+    """Stands in for the relay sink: keeps the pictures the bot hands over."""
+    on = True
+
+    def __init__(self, broken=False):
+        self.snaps, self.flushed, self.broken = [], 0, broken
+
+    def update(self, snap):
+        if self.broken:
+            raise RuntimeError("relay down")
+        self.snaps.append(snap)
+
+    def flush(self, seconds=0):
+        if self.broken:
+            raise RuntimeError("relay down")
+        self.flushed += 1
+
+
+class RelaySinkTests(unittest.TestCase):
+    def snap(self, bars=3, trades=1, open_=0, closed=False, day="2026-12-22"):
+        row = {"bot": "qqq", "side": "put", "contract": "QQQ261222P00667000", "qty": 5, "in": "09:49:10",
+               "out": "09:49:42", "paid": 1.35, "sold": 1.44, "pnl": 45.0, "pct": 6.7, "why": "profit lock",
+               "held": 32, "type": "momentum"}
+        return {"day": day, "t": "09:50:00", "rule": "towers_v2", "watch_only": False, "closed": closed, "note": "",
+                "towers": {"QQQ": {"bars": [(670.0 + i, 670.5 + i, 669.5 + i, 670.2 + i, 1000.0) for i in range(bars)],
+                                   "level": 668.34, "range": [666.67, 670.22]}},
+                "open": [{"bot": "spy", "contract": "SPY261222C00728000", "qty": 2, "in": "09:49:55",
+                          "paid": 1.1, "bid": 1.12, "u": 728.4, "side": "call"}] * open_,
+                "bots": [{"id": "qqq", "pnl": 45.0}], "trades": [dict(row) for _ in range(trades)]}
+
+    def sink(self, answers=None):
+        """A sink that sends in the calling thread to a pretend relay that remembers what it was sent."""
+        sent, clock, answers = [], [0.0], list(answers or [])
+
+        def send(url, token, payload):
+            self.assertEqual((url, token), ("https://relay.invalid", "tok"))
+            a = answers.pop(0) if answers else "take"
+            if isinstance(a, Exception):
+                raise a
+            sent.append(payload)
+            if a == "empty":                               # a relay that has just restarted
+                return {"ok": True, "have": {"day": "", "bars": {}, "trades": 0}}
+            return {"ok": True, "have": {"day": payload["day"],
+                                         "bars": {s: p["n"] for s, p in payload["bars"].items()},
+                                         "trades": payload["trades"]["n"]}}
+        s = LR.RelaySink("https://relay.invalid", "tok", send=send, clock=lambda: clock[0], background=False)
+        return s, sent, clock
+
+    def test_with_no_address_or_no_token_the_sink_is_off(self):
+        for url, tok in ((None, None), ("https://relay.invalid", ""), ("", "tok")):
+            s = LR.RelaySink(url, tok)
+            self.assertFalse(s.on)
+            s.update(self.snap())
+            s.flush()
+            self.assertEqual(s.sent, 0)
+            self.assertIsNone(s._thread)
+
+    def test_only_what_the_relay_lacks_is_sent(self):
+        s, sent, clock = self.sink()
+        s.update(self.snap(bars=3, trades=1))
+        self.assertEqual(len(sent), 1)
+        first = sent[0]
+        self.assertEqual((first["bars"]["QQQ"]["from"], len(first["bars"]["QQQ"]["add"]), first["bars"]["QQQ"]["n"]), (0, 3, 3))
+        self.assertEqual(first["bars"]["QQQ"]["add"][0], [670.0, 670.5, 669.5, 670.2], "prices only, no volume")
+        self.assertEqual((first["trades"]["from"], len(first["trades"]["add"])), (0, 1))
+        self.assertEqual(first["bars"]["QQQ"]["meta"], {"level": 668.34, "range": [666.67, 670.22]})
+        clock[0] += 1.0
+        s.update(self.snap(bars=3, trades=1))
+        self.assertEqual(len(sent), 1, "nothing new and under two seconds: no send")
+        clock[0] += 1.5
+        s.update(self.snap(bars=4, trades=1))
+        self.assertEqual(len(sent), 2)
+        self.assertEqual((sent[1]["bars"]["QQQ"]["from"], len(sent[1]["bars"]["QQQ"]["add"])), (3, 1))
+        self.assertEqual(sent[1]["trades"]["add"], [])
+
+    def test_a_new_trade_is_sent_without_waiting_two_seconds(self):
+        s, sent, clock = self.sink()
+        s.update(self.snap(trades=1))
+        clock[0] += 0.5
+        s.update(self.snap(trades=2))
+        self.assertEqual(len(sent), 2)
+        self.assertEqual((sent[1]["trades"]["from"], len(sent[1]["trades"]["add"])), (1, 1))
+        clock[0] += 0.5
+        s.update(self.snap(trades=2, open_=1))
+        self.assertEqual(len(sent), 3, "a newly opened trade is sent at once too")
+
+    def test_a_relay_that_restarted_gets_the_whole_day_again(self):
+        s, sent, clock = self.sink(answers=["take", "empty", "take"])
+        s.update(self.snap(bars=5, trades=2))
+        clock[0] += 3
+        s.update(self.snap(bars=6, trades=2))            # the relay answers that it holds nothing
+        clock[0] += 0.5
+        s.update(self.snap(bars=6, trades=2))
+        self.assertEqual(len(sent), 3)
+        self.assertEqual((sent[2]["bars"]["QQQ"]["from"], len(sent[2]["bars"]["QQQ"]["add"])), (0, 6))
+        self.assertEqual((sent[2]["trades"]["from"], len(sent[2]["trades"]["add"])), (0, 2))
+
+    def test_a_relay_that_cannot_be_reached_never_raises_and_is_tried_again_later(self):
+        s, sent, clock = self.sink(answers=[OSError("down"), OSError("down"), "take"])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            s.update(self.snap())
+            clock[0] += 2.5
+            s.update(self.snap())
+            self.assertEqual(len(sent), 0, "after a failed send it waits before trying again")
+            clock[0] += 3
+            s.update(self.snap())
+            clock[0] += 16
+            s.update(self.snap())
+        self.assertEqual(len(sent), 1)
+        self.assertNotIn("relay.invalid", out.getvalue(), "the address is never printed")
+        self.assertNotIn("tok", out.getvalue().replace("taken", ""), "nor the token")
+
+    def test_the_fingerprint_matches_the_relays(self):
+        sys.path.insert(0, str(ROOT / "relay"))
+        import server as RS
+        bars = [[670.0 + i, 670.5 + i, 669.5 + i, 670.2 + i] for i in range(40)]
+        self.assertEqual(LR.bars_sum(bars), RS.bars_sum(bars))
+        other = [list(b) for b in bars]
+        other[7][3] += 0.01
+        self.assertNotEqual(LR.bars_sum(bars), LR.bars_sum(other), "a corrected bar changes it")
+
+    def test_a_paper_day_hands_over_every_trade_and_changes_none(self):
+        plain = Harness(TB.at(MON, "09:20"), rule=RULE2)
+        self.addCleanup(plain.close)
+        plain.jobs()
+        relay = FakeRelay()
+        h = Harness(TB.at(MON, "09:20"), rule=RULE2, relay=relay)
+        self.addCleanup(h.close)
+        h.jobs()
+        rows = h.trades()
+        self.assertTrue(rows)
+        self.assertEqual(rows, plain.trades(), "sending to the relay changes no trade")
+        self.assertEqual(len(h.api.orders_), len(plain.api.orders_), "and places no order")
+        last = relay.snaps[-1]
+        self.assertTrue(last["closed"])
+        self.assertEqual(last["open"], [])
+        self.assertEqual(len(last["trades"]), len(rows))
+        for shown, r in zip(last["trades"], rows):
+            self.assertEqual((shown["bot"], shown["contract"], shown["in"], shown["out"], shown["why"]),
+                             (r["bot"], r["contract"], r["entry_time"], r["exit_time"], r["exit_reason"]))
+            self.assertAlmostEqual(shown["pnl"], float(r["pnl_usd"]), places=2)
+        self.assertTrue(any(s["open"] for s in relay.snaps), "open trades are shown while they are open")
+        seen_open = next(s["open"][0] for s in relay.snaps if s["open"])
+        self.assertEqual(set(seen_open), {"bot", "side", "contract", "qty", "in", "paid", "bid", "u"})
+        self.assertEqual(set(last["towers"]), {"QQQ", "SPY", "IWM"})
+        self.assertGreaterEqual(min(len(t["bars"]) for t in last["towers"].values()), 300)
+        self.assertGreaterEqual(relay.flushed, 1)
+
+    def test_a_broken_relay_sink_changes_no_trade_and_does_not_stop_the_day(self):
+        plain = Harness(TB.at(MON, "09:20"), rule=RULE2)
+        self.addCleanup(plain.close)
+        plain.jobs()
+        h = Harness(TB.at(MON, "09:20"), rule=RULE2, relay=FakeRelay(broken=True))
+        self.addCleanup(h.close)
+        h.jobs()
+        self.assertTrue(h.trades())
+        self.assertEqual(h.trades(), plain.trades())
+        self.assertTrue(h.wrapped(MON))
+
+    def test_the_address_and_token_come_from_the_environment_only(self):
+        import os
+        keep = {k: os.environ.pop(k, None) for k in ("RELAY_URL", "RELAY_PUSH_TOKEN")}
+        try:
+            self.assertFalse(LR.RelaySink.from_env().on)
+            os.environ.update({"RELAY_URL": " https://relay.invalid ", "RELAY_PUSH_TOKEN": " tok "})
+            s = LR.RelaySink.from_env()
+            self.assertEqual((s.url, s.token, s.on), ("https://relay.invalid", "tok", True))
+        finally:
+            for k, v in keep.items():
+                os.environ.pop(k, None)
+                if v is not None:
+                    os.environ[k] = v
+        session = (ROOT / ".github" / "workflows" / "towers-session.yml").read_text()
+        self.assertIn("RELAY_URL: ${{ secrets.RELAY_URL }}", session)
+        self.assertIn("RELAY_PUSH_TOKEN: ${{ secrets.RELAY_PUSH_TOKEN }}", session)
