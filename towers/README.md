@@ -41,6 +41,10 @@ The full rule, its settings and its pass mark are in `towers/rules/towers_v2.jso
 
 `live_feed.py` posts each buy, each sale and the day's totals to a private Discord channel as they happen. It is on only when the GitHub secret `DISCORD_WEBHOOK_URL` is saved; the link is never written anywhere in this repository. It runs beside the trading on its own thread and cannot change or delay a trade.
 
+## Live relay
+
+`live_relay.py` sends the day so far (bars, closed trades, open trades, each bot's result) to the Scalp City live relay in `relay/` while the bot trades. It is on only when the GitHub secrets `RELAY_URL` and `RELAY_PUSH_TOKEN` are saved. Like the trade feed, it runs on its own thread and cannot change or delay a trade. See `relay/README.md`.
+
 ## Switches
 
 Per tower: `auto_trading`, `stop_loss`, `daily_loss_limit`, `trend_filter`, `trailing_stops`, `chop_filter`, `profit_lock`.

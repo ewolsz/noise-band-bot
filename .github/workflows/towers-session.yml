@@ -56,6 +56,8 @@ jobs:
           ALPACA_SECRET: ${{ secrets.ALPACA_SECRET }}
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          RELAY_URL: ${{ secrets.RELAY_URL }}
+          RELAY_PUSH_TOKEN: ${{ secrets.RELAY_PUSH_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}
           DO: ${{ github.event_name == 'schedule' && 'session' || inputs.do || 'session' }}
         run: |

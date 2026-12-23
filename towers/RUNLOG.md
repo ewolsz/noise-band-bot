@@ -2,6 +2,19 @@
 
 Fixes and changes that are not rule changes go here, newest first. A change to any setting in the rule file is a new rule version instead.
 
+## 2026-12-22 (Tue, late evening) — live relay built on the branch `live-feed`; not yet on `main` (Evan)
+
+Evan, on what he wants from the live view: "I really want to make the Scalp city page able to do the live trading", and then "You can do it now".
+
+- **What was found first.** A page inside Claude cannot fetch from another site, and its only way to read a server is through a connector, which refreshes no faster than about every 30 seconds. So a second-by-second view cannot live inside the Scalp City PD page. It needs a page served by a small server of its own, fed by the bot.
+- **The relay** (`relay/server.py`, standard library only): takes updates from the bot (`/push`, with a token), keeps today's picture in memory, and gives it to a watcher (`/state`, and `/events` as a live stream) behind a viewing password. It never talks to Alpaca and stores nothing. If it restarts, the bot sends the day again.
+- **The live page** (`relay/static/`): each bot's day so far, the three towers with the day level and a dot at each buy, the trades open right now, and each closed trade as it closes. It is a plain tape, not yet the 3D city.
+- **The bot's side** (`towers/live_relay.py`, `Engine.live_tick`): once a second the bot hands over a picture of the day; a background thread sends what the relay lacks, at most every 2 seconds, or within about half a second of a buy or a sale. It cannot change or delay a trade: the same pretend day is run with it, without it, and with a sender that fails on every call, and the trades must be identical.
+- **Secrets:** `RELAY_URL` and `RELAY_PUSH_TOKEN` (GitHub secrets, passed to the session step) and `VIEW_PASSWORD` (on the host). None is printed, logged or written to a file. With the GitHub secrets missing the sender is off.
+- **Not a rule change.** No entry, exit, size or setting is touched.
+- Bot self-check 60 of 60. Relay tests 23 of 23, including a whole pretend day sent through a real local relay and compared with the bot's own record (every trade, every bar). The page was opened in a headless browser at desktop and phone width, light and dark, with Tuesday's record replayed into it: no page errors, no sideways scroll, updates arrived over the live stream. It has not run on a real host or in a real session yet.
+- **To switch on:** Evan creates the free web service from the branch `relay` and saves the two GitHub secrets; `live-feed` is merged into `main`; the waiting session job is cancelled and a fresh one started.
+
 ## 2026-12-22 (Tue evening) — live trade feed built on the branch `live-feed`; not yet on `main` (Evan)
 
 Evan: "make it a live bot where I can see the exact trades the bot makes in real time" and, of the two routes put to him, "Lets do 1 first" (a feed of every buy and sell to a private Discord channel of his own).
