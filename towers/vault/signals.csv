@@ -1221,3 +1221,68 @@ day,time,rule,tower,bot,direction,entry_type,score,action,reason,qty,contract,bi
 2026-12-28,12:25:08,towers_v2,QQQ,qqq-og,up,continuation,75,buy,,20,QQQ261228C00676000,0.9,0.91,676.20,674.34
 2026-12-28,12:25:08,towers_v2,QQQ,qqq-trend,up,continuation,75,buy,,20,QQQ261228C00676000,0.9,0.91,676.20,674.34
 2026-12-28,12:29:08,towers_v2,IWM,iwm,down,pullback,40,skip,trend filter,,,,,267.43,267.59
+2026-12-28,12:49:08,towers_v2,QQQ,qqq,up,pullback,55,skip,trend filter,,,,,675.52,674.34
+2026-12-28,12:49:08,towers_v2,QQQ,qqq-og,up,pullback,55,skip,trend filter,,,,,675.52,674.34
+2026-12-28,12:49:08,towers_v2,QQQ,qqq-trend,up,pullback,55,skip,trend filter,,,,,675.52,674.34
+2026-12-28,12:49:08,towers_v2,SPY,spy,up,pullback,45,skip,trend filter,,,,,737.20,735.68
+2026-12-28,12:54:08,towers_v2,QQQ,qqq,up,pullback,50,skip,trend filter,,,,,675.38,674.34
+2026-12-28,12:54:08,towers_v2,QQQ,qqq-og,up,pullback,50,skip,trend filter,,,,,675.38,674.34
+2026-12-28,12:54:08,towers_v2,QQQ,qqq-trend,up,pullback,50,skip,trend filter,,,,,675.38,674.34
+2026-12-28,12:54:08,towers_v2,SPY,spy,up,pullback,65,buy,,15,SPY261228C00737000,0.66,0.67,737.11,735.68
+2026-12-28,12:58:09,towers_v2,IWM,iwm,down,pullback,65,buy,,20,IWM261228P00267000,0.29,0.3,266.90,267.59
+2026-12-28,13:02:08,towers_v2,SPY,spy,up,pullback,50,skip,trend filter,,,,,737.20,735.68
+2026-12-28,13:04:08,towers_v2,IWM,iwm,down,pullback,65,buy,,20,IWM261228P00267000,0.36,0.37,266.87,267.59
+2026-12-28,13:08:08,towers_v2,QQQ,qqq,up,pullback,75,buy,,18,QQQ261228C00676000,0.58,0.59,675.63,674.34
+2026-12-28,13:08:08,towers_v2,QQQ,qqq-og,up,pullback,75,buy,,20,QQQ261228C00676000,0.58,0.59,675.63,674.34
+2026-12-28,13:08:08,towers_v2,QQQ,qqq-trend,up,pullback,75,buy,,20,QQQ261228C00676000,0.58,0.59,675.63,674.34
+2026-12-28,13:11:09,towers_v2,SPY,spy,up,pullback,50,skip,trend filter,,,,,737.13,735.68
+2026-12-28,13:17:09,towers_v2,QQQ,qqq,up,pullback,75,buy,,12,QQQ261228C00676000,0.62,0.63,676.02,674.34
+2026-12-28,13:17:09,towers_v2,QQQ,qqq-og,up,pullback,75,buy,,16,QQQ261228C00676000,0.62,0.63,676.02,674.34
+2026-12-28,13:17:09,towers_v2,QQQ,qqq-trend,up,pullback,75,buy,,20,QQQ261228C00676000,0.62,0.63,676.02,674.34
+2026-12-28,13:21:08,towers_v2,QQQ,qqq,up,continuation,80,buy,,13,QQQ261228C00676000,0.64,0.65,676.15,674.34
+2026-12-28,13:21:08,towers_v2,QQQ,qqq-og,up,continuation,80,buy,,18,QQQ261228C00676000,0.64,0.65,676.15,674.34
+2026-12-28,13:21:08,towers_v2,QQQ,qqq-trend,up,continuation,80,buy,,20,QQQ261228C00676000,0.64,0.65,676.15,674.34
+2026-12-28,13:23:08,towers_v2,QQQ,qqq-og,up,continuation,75,buy,,17,QQQ261228C00676000,0.74,0.75,676.25,674.34
+2026-12-28,13:23:08,towers_v2,QQQ,qqq-trend,up,continuation,75,buy,,20,QQQ261228C00676000,0.74,0.75,676.25,674.34
+2026-12-28,13:27:09,towers_v2,QQQ,qqq,up,pullback,80,buy,,13,QQQ261228C00676000,0.75,0.76,676.31,674.34
+2026-12-28,13:27:09,towers_v2,QQQ,qqq-og,up,pullback,80,buy,,17,QQQ261228C00676000,0.75,0.76,676.31,674.34
+2026-12-28,13:30:09,towers_v2,IWM,iwm,down,pullback,45,skip,trend filter,,,,,266.92,267.59
+2026-12-28,13:39:08,towers_v2,IWM,iwm,down,pullback,45,skip,trend filter,,,,,266.84,267.59
+2026-12-28,13:41:08,towers_v2,QQQ,qqq,up,pullback,80,buy,,7,QQQ261228C00677000,0.97,0.98,677.40,674.34
+2026-12-28,13:41:08,towers_v2,QQQ,qqq-og,up,pullback,80,buy,,10,QQQ261228C00677000,0.97,0.98,677.40,674.34
+2026-12-28,13:41:08,towers_v2,QQQ,qqq-trend,up,pullback,80,buy,,18,QQQ261228C00677000,0.97,0.98,677.40,674.34
+2026-12-28,13:41:10,towers_v2,SPY,spy,up,pullback,75,buy,,16,SPY261228C00738000,0.67,0.68,738.36,735.68
+2026-12-28,13:43:08,towers_v2,IWM,iwm,down,pullback,45,skip,trend filter,,,,,266.87,267.59
+2026-12-28,13:44:08,towers_v2,QQQ,qqq-og,up,continuation,80,buy,,10,QQQ261228C00678000,0.48,0.49,677.69,674.34
+2026-12-28,13:44:08,towers_v2,QQQ,qqq-trend,up,continuation,80,buy,,18,QQQ261228C00678000,0.48,0.49,677.69,674.34
+2026-12-28,13:45:08,towers_v2,QQQ,qqq-og,up,continuation,75,buy,,10,QQQ261228C00678000,0.6,0.62,677.71,674.34
+2026-12-28,13:45:08,towers_v2,QQQ,qqq-trend,up,continuation,75,buy,,19,QQQ261228C00678000,0.6,0.62,677.71,674.34
+2026-12-28,13:45:11,towers_v2,SPY,spy,up,continuation,70,buy,,18,SPY261228C00738000,0.7,0.71,738.49,735.68
+2026-12-28,13:48:09,towers_v2,IWM,iwm,down,pullback,45,skip,trend filter,,,,,267.03,267.59
+2026-12-28,13:56:08,towers_v2,SPY,spy,up,pullback,60,skip,trend filter,,,,,738.23,735.68
+2026-12-28,13:56:08,towers_v2,IWM,iwm,down,pullback,45,skip,trend filter,,,,,267.11,267.59
+2026-12-28,13:59:09,towers_v2,QQQ,qqq,up,pullback,60,skip,trend filter,,,,,677.26,674.34
+2026-12-28,13:59:09,towers_v2,QQQ,qqq-og,up,pullback,60,skip,trend filter,,,,,677.26,674.34
+2026-12-28,13:59:09,towers_v2,QQQ,qqq-trend,up,pullback,60,skip,trend filter,,,,,677.26,674.34
+2026-12-28,14:00:08,towers_v2,SPY,spy,up,pullback,50,skip,trend filter,,,,,738.08,735.68
+2026-12-28,14:07:08,towers_v2,QQQ,qqq,up,pullback,55,skip,trend filter,,,,,677.24,674.34
+2026-12-28,14:07:08,towers_v2,QQQ,qqq-og,up,pullback,55,skip,trend filter,,,,,677.24,674.34
+2026-12-28,14:07:08,towers_v2,QQQ,qqq-trend,up,pullback,55,skip,trend filter,,,,,677.24,674.34
+2026-12-28,14:16:08,towers_v2,IWM,iwm,down,pullback,45,skip,trend filter,,,,,267.15,267.59
+2026-12-28,14:19:08,towers_v2,IWM,iwm,down,pullback,45,skip,trend filter,,,,,267.14,267.59
+2026-12-28,14:33:08,towers_v2,QQQ,qqq,up,pullback,75,buy,,10,QQQ261228C00678000,0.66,0.67,678.15,674.34
+2026-12-28,14:33:08,towers_v2,QQQ,qqq-og,up,pullback,75,buy,,13,QQQ261228C00678000,0.66,0.67,678.15,674.34
+2026-12-28,14:33:08,towers_v2,QQQ,qqq-trend,up,pullback,75,buy,,20,QQQ261228C00678000,0.66,0.67,678.15,674.34
+2026-12-28,14:35:19,towers_v2,IWM,iwm,down,pullback,40,skip,trend filter,,,,,267.42,267.59
+2026-12-28,14:38:08,towers_v2,SPY,spy,up,pullback,75,buy,,20,SPY261228C00739000,0.38,0.39,738.97,735.68
+2026-12-28,14:41:08,towers_v2,QQQ,qqq,up,pullback,60,skip,trend filter,,,,,678.43,674.34
+2026-12-28,14:41:08,towers_v2,QQQ,qqq-og,up,pullback,60,skip,trend filter,,,,,678.43,674.34
+2026-12-28,14:41:08,towers_v2,QQQ,qqq-trend,up,pullback,60,skip,trend filter,,,,,678.43,674.34
+2026-12-28,14:41:08,towers_v2,SPY,spy,up,pullback,70,buy,,20,SPY261228C00739000,0.39,0.4,738.94,735.68
+2026-12-28,14:42:09,towers_v2,IWM,iwm,down,pullback,45,skip,trend filter,,,,,267.41,267.59
+2026-12-28,14:59:08,towers_v2,SPY,spy,up,pullback,50,skip,trend filter,,,,,738.46,735.68
+2026-12-28,15:00:08,towers_v2,QQQ,qqq,up,pullback,55,skip,trend filter,,,,,677.58,674.34
+2026-12-28,15:00:08,towers_v2,QQQ,qqq-og,up,pullback,55,skip,trend filter,,,,,677.58,674.34
+2026-12-28,15:00:08,towers_v2,QQQ,qqq-trend,up,pullback,55,skip,trend filter,,,,,677.58,674.34
+2026-12-28,15:07:08,towers_v2,IWM,iwm,down,pullback,70,buy,,20,IWM261228P00267000,0.13,0.14,267.24,267.59
+2026-12-28,15:10:08,towers_v2,SPY,spy,up,pullback,60,buy,,20,SPY261228C00739000,0.21,0.22,738.56,735.68
