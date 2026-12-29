@@ -9,6 +9,6 @@ Builds the Scalp City PD page from the towers Vault. Paper record only; nothing 
 
 The design file itself is Evan's and is not kept in this repository.
 
-What the page shows: three towers (QQQ with its three bots, SPY, IWM), the latest recorded day at its end, "Replay day" from the opening bell, each tower's chart with the day level and trade markers, the Vault's day result, History from every recorded day, and the Desk (QQQ risk levels, every bot's record, switches, the day's signals).
+What the page shows: three towers (QQQ with its low and moderate bots in One World Trade Center, SPY in the Empire State Building, and QQQ High in the U.S. Bank Tower, which took the Sears Tower's place when IWM stopped trading with towers_v3; `build_page.la_tower` and `SLOTS` in `build_data.py`), the latest recorded day at its end, "Replay day" from the opening bell, each tower's chart with the day level and trade markers, the Vault's day result, History from every recorded day, and the Desk (QQQ risk levels, every bot's record, switches, the day's signals).
 
 Limits: a published page cannot fetch from outside, so it is rebuilt after the close. Switches on the page are display only.

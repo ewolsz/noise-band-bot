@@ -23,7 +23,12 @@ KEEP_DAYS = 20                      # days that can be replayed on the page
 # page to decide when to pause; the bot itself asks Alpaca's calendar. Extend before the end of 2027.
 CLOSED = ["2026-12-25", "2027-01-01", "2027-01-18", "2027-02-15", "2027-03-26", "2027-05-31",
           "2027-06-18", "2027-07-05", "2027-09-06", "2027-11-25", "2027-12-24"]
-LANDMARKS = {"QQQ": "one-wtc", "SPY": "empire-state", "IWM": "willis"}
+# Where each bot stands on the page (Evan, 28 December 2026: IWM stopped trading with
+# towers_v3 and QQQ High took its place, in the U.S. Bank Tower). "feed" is the fund
+# whose price the tower shows.
+SLOTS = [{"id": "QQQ", "name": "QQQ", "landmark": "one-wtc", "feed": "QQQ", "bots": ["qqq", "qqq-og"]},
+         {"id": "SPY", "name": "SPY", "landmark": "empire-state", "feed": "SPY", "bots": ["spy"]},
+         {"id": "QQQH", "name": "QQQ High", "landmark": "us-bank", "feed": "QQQ", "bots": ["qqq-trend"]}]
 
 
 def secs(hms: str) -> int:
@@ -75,19 +80,22 @@ def build(repo: Path) -> dict:
     trades = [r for r in read_csv(vault / "trades.csv")]
     signals = read_csv(vault / "signals.csv")
     bots = list(rule["bots"])
-    # A bot that traded on an earlier version and is not in this one (IWM, removed in
-    # towers_v3) keeps its place and its record on the page until the page is redesigned.
-    for old in ("towers_v2.json", "towers_v1.json"):
-        f = tw / "rules" / old
-        if f.exists():
-            for b in json.loads(f.read_text())["bots"]:
-                if b["id"] not in {x["id"] for x in bots} and any(r["bot"] == b["id"] for r in trades):
-                    bots.append(dict(b, retired=True))
-    tower_ids = list(dict.fromkeys(b["tower"] for b in bots))
     name_of = {b["id"]: b["name"] for b in bots}
-
-    towers = [{"id": t, "name": t, "landmark": LANDMARKS.get(t, "empire-state"),
-               "bots": [b["id"] for b in bots if b["tower"] == t]} for t in tower_ids]
+    towers = [{"id": t["id"], "name": t["name"], "landmark": t["landmark"],
+               "bots": [b for b in t["bots"] if b in name_of]} for t in SLOTS]
+    feed_of = {t["id"]: t["feed"] for t in SLOTS}
+    slot_of = {b: t["id"] for t in towers for b in t["bots"]}
+    assert set(slot_of) == set(name_of), "every bot in the rule needs a tower on the page"
+    tower_ids = [t["id"] for t in towers]
+    # A bot that traded on an earlier version and is not in this one (IWM, removed in
+    # towers_v3) has no tower. Its trades stay in the Vault and in each day's recorded
+    # total; they are summed here for the record and are not drawn.
+    gone = sorted({r["bot"] for r in trades} - set(name_of))
+    retired = [{"id": g, "trades": sum(1 for r in trades if r["bot"] == g),
+                "total": round(sum(float(r["pnl_usd"]) for r in trades if r["bot"] == g), 2),
+                "charged": round(sum(float(r["pnl_usd_spread_charged"]) for r in trades if r["bot"] == g), 2)}
+               for g in gone]
+    toggles["towers"] = {k: v for k, v in toggles["towers"].items() if k in set(feed_of.values())}
 
     # ---- history: one record per recorded day, units = the towers ----
     history = []
@@ -112,16 +120,16 @@ def build(repo: Path) -> dict:
         feed = json.loads(fp.read_text())
         tdata = {}
         for t in tower_ids:
-            f = feed["towers"].get(t) or {}
+            f = feed["towers"].get(feed_of[t]) or {}
             tdata[t] = {"bars": [[round(b["o"], 2), round(b["h"], 2), round(b["l"], 2), round(b["c"], 2)]
                                  for b in f.get("series", [])],
                         "level": round(f["level"], 2) if f.get("level") is not None else None,
                         "range": [round(x, 2) for x in f["open_range"]] if f.get("open_range") else None}
         tr = []
         for r in trades:
-            if r["day"] != key:
+            if r["day"] != key or r["bot"] not in slot_of:
                 continue
-            tr.append({"bot": r["bot"], "name": name_of.get(r["bot"], r["bot"]), "tower": r["tower"],
+            tr.append({"bot": r["bot"], "name": name_of.get(r["bot"], r["bot"]), "tower": slot_of[r["bot"]],
                        "side": "UP" if r["side"] == "call" else "DOWN",
                        "tin": secs(r["entry_time"]), "tout": secs(r["exit_time"]),
                        "uin": float(r["underlying_entry"] or 0), "uout": float(r["underlying_exit"] or 0),
@@ -130,7 +138,7 @@ def build(repo: Path) -> dict:
                        "score": int(r["score"]) if r["score"] not in ("", None) else None})
         tr.sort(key=lambda x: (x["tin"], x["bot"]))
         sg, seen = [], set()
-        day_sig = [r for r in signals if r["day"] == key]
+        day_sig = [dict(r, tower=slot_of[r["bot"]]) for r in signals if r["day"] == key and r.get("bot") in slot_of]
         for r in day_sig:
             k = (r["tower"], r["time"], r["action"], r["reason"])
             if r["action"] == "buy" or k in seen:      # buys are shown as trades
@@ -166,7 +174,7 @@ def build(repo: Path) -> dict:
             c += x
             curve.append(round(c, 2))
         stats.append({"id": b["id"], "name": b["name"], "tower": b["tower"], "risk": b["risk"],
-                      "risk_pct": b["risk_pct"], "stop_atr": b["stop_atr"], "retired": bool(b.get("retired")),
+                      "risk_pct": b["risk_pct"], "stop_atr": b["stop_atr"],
                       "book_start": b["book"], "book": books.get(b["id"], b["book"]),
                       "trades": len(pn), "on_rule": sum(1 for r in rows if r["rule"] == rule["rule"]),
                       "wins": len(wins), "total": round(sum(pn), 2),
@@ -187,7 +195,7 @@ def build(repo: Path) -> dict:
             "verdict_at": rule["pass_mark"]["first_verdict_at_trades_per_bot"],
             "daily_loss_pct": rule["settings"]["daily_loss_pct"],
             "max_hold": rule["settings"]["max_hold_seconds"],
-            "towers": towers, "bots": stats, "toggles": toggles, "news_flags": news_flags, "closed": CLOSED, "weather": weather_for(vault, now),
+            "towers": towers, "bots": stats, "retired": retired, "toggles": toggles, "news_flags": news_flags, "closed": CLOSED, "weather": weather_for(vault, now),
             "days": out_days, "history": history}
 
 

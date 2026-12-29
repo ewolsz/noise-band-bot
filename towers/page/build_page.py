@@ -64,6 +64,7 @@ def build(design: str, data: dict | None) -> str:
     s = rooms(s)
     s = look_round(s)
     s = redesign(s)
+    s = la_tower(s)
     if data is not None:
         blob = json.dumps(data, separators=(",", ":")).replace("<", "\\u003c")
         s = swap(s, '<script type="importmap">', "<script>window.__DATA__=" + blob + ";</script>\n\n"
@@ -145,6 +146,58 @@ def redesign(s: str) -> str:
     s = swap(s, "const pt=new THREE.Group(); pt.position.set(-2.6,0,1.2); pt.rotation.y=0.22;", "const pt=new THREE.Group(); pt.position.set(5.7,0,-5.7); pt.rotation.y=0;")
     s = swap(s, "const want = 0.6 + clamp(b.value/1600, -0.35, 1.5);", "const want = 0.85 + clamp(b.value/1600, 0, 1.25);")
     s = swap(s, "const cold = t.streak<=-2 ? Math.max(0.35, 1+0.2*(t.streak+1)) : 1;", "const cold = t.streak<=-2 ? 0.85 : 1;")
+    return s
+
+
+def la_tower(s: str) -> str:
+    """Evan, 28 December 2026: "I want one of the QQQs to replace sears tower. The new
+    tower should be that tall building in LA" (the U.S. Bank Tower). IWM stopped trading
+    with towers_v3, so its tower goes and QQQ High stands there in a new building. The
+    Sears Tower's room (the loft, the pool table, the tommy gun, the tribute) moves into
+    the new tower as it is. The Sears Tower model stays in the file, unused, so a page
+    holding older data still draws."""
+    # two round parts for the building kit: a windowed drum and a thin lit ring
+    s = swap(s, """      m.rotation.x=Math.PI/2; m.rotation.z=Math.PI/8; m.position.y=y+0.05; g.add(m); return m;
+    },
+  };
+  return kit;""", """      m.rotation.x=Math.PI/2; m.rotation.z=Math.PI/8; m.position.y=y+0.05; g.add(m); return m;
+    },
+    // a round, windowed mass
+    drum(r,h,y,x=0,z=0){
+      const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,h,32,1), [wallMat(r*Math.PI*2, h), roofMat, roofMat]);
+      m.position.set(x, y+h/2, z); return add(m);
+    },
+    // a thin round lit ring in the state colour
+    ring(r,y){
+      const m=new THREE.Mesh(new THREE.TorusGeometry(r,0.085,6,48), trimMat);
+      m.rotation.x=Math.PI/2; m.position.y=y+0.05; g.add(m); return m;
+    },
+  };
+  return kit;""")
+    s = swap(s, "  'empire-state':{ name:'Empire State Building', build(k){", """  'us-bank':{ name:'U.S. Bank Tower', build(k){
+    // Los Angeles: a round shaft laid over a square one, stepping in four times
+    // to a ringed glass crown with a flat deck on top
+    const offY=10, y1=offY+OFF_H;
+    k.box(12.4,offY,12.4,0); k.trim(12.4,12.4,offY);           // the podium
+    k.box(9.0,12,9.0,y1);    k.trim(9.0,9.0,y1+12);            // the square's corners stand proud of the circle
+    k.box(7.4,7,7.4,y1+12);  k.trim(7.4,7.4,y1+19);
+    let y=y1;
+    for(const [r,h] of [[5.6,12],[4.9,7],[4.2,5],[3.5,3.5]]){ k.drum(r,h,y); y+=h; k.ring(r+0.05,y); }
+    k.drum(3.0,2.2,y);                                         // the crown, lit at night
+    k.ring(3.06,y+0.7); k.ring(3.06,y+1.4); k.ring(3.06,y+2.15);
+    const top=y+2.2;
+    k.mast(2.3,2.3,0.22,top);                                  // the deck
+    return {offY, topY:top};
+  }},
+  'empire-state':{ name:'Empire State Building', build(k){""")
+    s = swap(s, "  // outlines of the five buildings, as half-profiles mirrored about the centre line\n  const SIL={",
+             "  THEMES['us-bank']=THEMES['willis'];   // the Sears Tower's room, moved into the U.S. Bank Tower as it is\n\n"
+             "  // outlines of the buildings, as half-profiles mirrored about the centre line\n  const SIL={\n"
+             "    'us-bank':{half:[[-.13,0],[-.13,.3],[-.115,.3],[-.115,.48],[-.1,.48],[-.1,.66],[-.086,.66],[-.086,.79],[-.072,.79],[-.072,.88],[-.062,.88],[-.062,.94],[0,.94]],"
+             " lines:[[[-.062,.9],[.062,.9]],[[-.062,.92],[.062,.92]],[[-.092,0],[-.092,.3]],[[.092,0],[.092,.3]]]},")
+    s = swap(s, "three towers for QQQ, SPY and IWM around a central Vault", "three towers, two for QQQ and one for SPY, around a central Vault")
+    s = swap(s, "Three towers, five bots: QQQ (QQQ low, QQQ OG moderate, QQQ Trend high),\n   SPY and IWM.",
+             "Three towers, four bots: QQQ (QQQ low, QQQ OG moderate), SPY, and QQQ High\n   (QQQ Trend) in the U.S. Bank Tower.")
     return s
 
 
