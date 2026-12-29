@@ -2,6 +2,15 @@
 
 Fixes and changes that are not rule changes go here, newest first. A change to any setting in the rule file is a new rule version instead.
 
+## 2026-12-28 (Mon, about 10:45 PM) — Page: four towers, one for each bot (Evan)
+
+Evan, 28 December: "I still want the sears tower there. I want four towers, one for each strategy (SPY, QQQ low, QQQ med, QQQ high)", the new one being "that tall building in LA" (U.S. Bank Tower). He saw the preview pictures and said yes. Page design only; the bot's code, rule and switches are untouched.
+
+- `towers/page/build_page.py`, `la_tower`: a U.S. Bank Tower model (two new kit parts, a round windowed drum and a round lit ring), its outline for the rug, the greenhouse room the design already had as its office, and a `spot` for each tower so the lists run Low, Mod, High, SPY while each building stays on its side of the Vault.
+- `towers/page/build_data.py`, `SLOTS`: QQQ Low in One World Trade Center, QQQ Mod in the Sears Tower, QQQ High in the U.S. Bank Tower, SPY in the Empire State Building. The three QQQ towers each show QQQ's price. The bots are named QQQ Low, QQQ Mod and QQQ High on the page; the rule file's ids are unchanged. IWM's 88 earlier trades are not drawn (summed under `retired`); each day's recorded total in History still includes them. The IWM switch column is left off the Desk.
+- Built from the page as published (the Mac was off), as on 21 December: the page file changed only by `la_tower` and by the data placed inside it. Checked in a headless browser on desktop and phone: no page errors, all four offices open.
+- The page file and its data file were replaced together (version 1798516030-d91c); the notes file was kept. When the Mac is on, rebuild from `design.html` to confirm the two agree.
+
 ## 2026-12-28 (Mon evening) — towers_v3 written and switched on for Tuesday 29 December (Evan)
 
 Evan, 28 December: "I want v2 overwritten. The next one will be v3, not v4. I understand a v3 has already been created but v3 as it is should be wiped. I want to refine the v3 model to keep the 9:45 time, remove IWM so we can switch to four towers (3 QQQ and 1 SPY)." Then: "V3 should start tomorrow. Option A should be the choice and we will adjust as is." (Option A: contracts that expire the next trading day, entries until 3:10 PM, no 1:30 PM stop.)
