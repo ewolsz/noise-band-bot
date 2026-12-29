@@ -23,12 +23,17 @@ KEEP_DAYS = 20                      # days that can be replayed on the page
 # page to decide when to pause; the bot itself asks Alpaca's calendar. Extend before the end of 2027.
 CLOSED = ["2026-12-25", "2027-01-01", "2027-01-18", "2027-02-15", "2027-03-26", "2027-05-31",
           "2027-06-18", "2027-07-05", "2027-09-06", "2027-11-25", "2027-12-24"]
-# Where each bot stands on the page (Evan, 28 December 2026: IWM stopped trading with
-# towers_v3 and QQQ High took its place, in the U.S. Bank Tower). "feed" is the fund
-# whose price the tower shows.
-SLOTS = [{"id": "QQQ", "name": "QQQ", "landmark": "one-wtc", "feed": "QQQ", "bots": ["qqq", "qqq-og"]},
-         {"id": "SPY", "name": "SPY", "landmark": "empire-state", "feed": "SPY", "bots": ["spy"]},
-         {"id": "QQQH", "name": "QQQ High", "landmark": "us-bank", "feed": "QQQ", "bots": ["qqq-trend"]}]
+# Where each bot stands on the page (Evan, 28 December 2026: "four towers, one for each
+# strategy"; the Sears Tower stays; the new one is the U.S. Bank Tower). "feed" is the
+# fund whose price the tower shows. "spot" is the place in the ring round the Vault,
+# clockwise from the top: the lists run Low, Mod, High, SPY, and each building Evan
+# already had stays on its side.
+# The names Evan uses for the three QQQ bots; the rule file's ids are unchanged.
+PAGE_NAMES = {"qqq": "QQQ Low", "qqq-og": "QQQ Mod", "qqq-trend": "QQQ High"}
+SLOTS = [{"id": "QQQL", "name": "QQQ Low", "landmark": "one-wtc", "feed": "QQQ", "spot": 0, "bots": ["qqq"]},
+         {"id": "QQQM", "name": "QQQ Mod", "landmark": "willis", "feed": "QQQ", "spot": 3, "bots": ["qqq-og"]},
+         {"id": "QQQH", "name": "QQQ High", "landmark": "us-bank", "feed": "QQQ", "spot": 2, "bots": ["qqq-trend"]},
+         {"id": "SPY", "name": "SPY", "landmark": "empire-state", "feed": "SPY", "spot": 1, "bots": ["spy"]}]
 
 
 def secs(hms: str) -> int:
@@ -80,8 +85,8 @@ def build(repo: Path) -> dict:
     trades = [r for r in read_csv(vault / "trades.csv")]
     signals = read_csv(vault / "signals.csv")
     bots = list(rule["bots"])
-    name_of = {b["id"]: b["name"] for b in bots}
-    towers = [{"id": t["id"], "name": t["name"], "landmark": t["landmark"],
+    name_of = {b["id"]: PAGE_NAMES.get(b["id"], b["name"]) for b in bots}
+    towers = [{"id": t["id"], "name": t["name"], "landmark": t["landmark"], "spot": t["spot"],
                "bots": [b for b in t["bots"] if b in name_of]} for t in SLOTS]
     feed_of = {t["id"]: t["feed"] for t in SLOTS}
     slot_of = {b: t["id"] for t in towers for b in t["bots"]}
@@ -173,7 +178,7 @@ def build(repo: Path) -> dict:
         for x in pn:
             c += x
             curve.append(round(c, 2))
-        stats.append({"id": b["id"], "name": b["name"], "tower": b["tower"], "risk": b["risk"],
+        stats.append({"id": b["id"], "name": name_of[b["id"]], "tower": b["tower"], "risk": b["risk"],
                       "risk_pct": b["risk_pct"], "stop_atr": b["stop_atr"],
                       "book_start": b["book"], "book": books.get(b["id"], b["book"]),
                       "trades": len(pn), "on_rule": sum(1 for r in rows if r["rule"] == rule["rule"]),

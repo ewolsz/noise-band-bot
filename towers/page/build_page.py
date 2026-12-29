@@ -150,12 +150,14 @@ def redesign(s: str) -> str:
 
 
 def la_tower(s: str) -> str:
-    """Evan, 28 December 2026: "I want one of the QQQs to replace sears tower. The new
-    tower should be that tall building in LA" (the U.S. Bank Tower). IWM stopped trading
-    with towers_v3, so its tower goes and QQQ High stands there in a new building. The
-    Sears Tower's room (the loft, the pool table, the tommy gun, the tribute) moves into
-    the new tower as it is. The Sears Tower model stays in the file, unused, so a page
-    holding older data still draws."""
+    """Evan, 28 December 2026: "I want four towers, one for each strategy (SPY, QQQ low,
+    QQQ med, QQQ high)", "I still want the sears tower there", and the new tower is "that
+    tall building in LA" (the U.S. Bank Tower). So each bot has a tower of its own:
+    QQQ Low in One World Trade Center, QQQ Mod in the Sears Tower, QQQ High in the new
+    U.S. Bank Tower, SPY in the Empire State Building. Every building he already had
+    keeps its room and stays on its side of the Vault; the new tower stands in the gap
+    between the Empire State Building and the Sears Tower and uses the West Coast room
+    the design already had (the greenhouse), which no tower was using."""
     # two round parts for the building kit: a windowed drum and a thin lit ring
     s = swap(s, """      m.rotation.x=Math.PI/2; m.rotation.z=Math.PI/8; m.position.y=y+0.05; g.add(m); return m;
     },
@@ -191,13 +193,19 @@ def la_tower(s: str) -> str:
   }},
   'empire-state':{ name:'Empire State Building', build(k){""")
     s = swap(s, "  // outlines of the five buildings, as half-profiles mirrored about the centre line\n  const SIL={",
-             "  THEMES['us-bank']=THEMES['willis'];   // the Sears Tower's room, moved into the U.S. Bank Tower as it is\n\n"
+             "  THEMES['us-bank']=THEMES['transamerica'];   // the U.S. Bank Tower uses the West Coast room no tower was using\n\n"
              "  // outlines of the buildings, as half-profiles mirrored about the centre line\n  const SIL={\n"
              "    'us-bank':{half:[[-.13,0],[-.13,.3],[-.115,.3],[-.115,.48],[-.1,.48],[-.1,.66],[-.086,.66],[-.086,.79],[-.072,.79],[-.072,.88],[-.062,.88],[-.062,.94],[0,.94]],"
              " lines:[[[-.062,.9],[.062,.9]],[[-.062,.92],[.062,.92]],[[-.092,0],[-.092,.3]],[[.092,0],[.092,.3]]]},")
-    s = swap(s, "three towers for QQQ, SPY and IWM around a central Vault", "three towers, two for QQQ and one for SPY, around a central Vault")
+    s = swap(s, "three towers for QQQ, SPY and IWM around a central Vault", "four towers, three for QQQ and one for SPY, around a central Vault")
     s = swap(s, "Three towers, five bots: QQQ (QQQ low, QQQ OG moderate, QQQ Trend high),\n   SPY and IWM.",
-             "Three towers, four bots: QQQ (QQQ low, QQQ OG moderate), SPY, and QQQ High\n   (QQQ Trend) in the U.S. Bank Tower.")
+             "Four towers, one bot in each: QQQ Low, QQQ Mod, QQQ High and SPY.")
+    # a tower may say where it stands in the ring, so the lists can run Low, Mod, High, SPY
+    # while each building stays on the side of the Vault it has always been on
+    s = swap(s, "  id:t.id.toLowerCase(), name:t.name, landmark:t.landmark,\n", "  id:t.id.toLowerCase(), name:t.name, landmark:t.landmark, spot:t.spot,\n")
+    s = swap(s, "  const a=(i/units.length)*Math.PI*2 - Math.PI/2;", "  const a=((bot.spot==null?i:bot.spot)/units.length)*Math.PI*2 - Math.PI/2;")
+    s = swap(s, "cap.textContent='Solid: QQQ (low). Dashed: QQQ OG (moderate). Dotted: QQQ Trend (high). As filled on paper.';",
+             "cap.textContent='Solid: QQQ Low. Dashed: QQQ Mod. Dotted: QQQ High. As filled on paper.';")
     return s
 
 
