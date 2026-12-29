@@ -27,10 +27,10 @@ ET = TB.ET
 V1_FILE = ROOT / "towers" / "rules" / "towers_v1.json"
 RULE = TB.load_rule(V1_FILE)          # the first rule version: its code paths stay tested
 S = RULE["settings"]
-V3_FILE = ROOT / "towers" / "rules" / "towers_v3.json"
-RULE2 = TB.load_rule()                # the rule the bot trades (towers_v2)
+V2_FILE = ROOT / "towers" / "rules" / "towers_v2.json"
+RULE2 = TB.load_rule(V2_FILE)         # traded 21 to 28 December 2026: its code paths stay tested
 S2 = RULE2["settings"]
-RULE3 = TB.load_rule(V3_FILE)         # held by Evan on 21 December 2026: followed beside each trade, places no orders
+RULE3 = TB.load_rule()                # the rule the bot trades (towers_v3, from 29 December 2026)
 S3 = RULE3["settings"]
 
 
@@ -268,85 +268,55 @@ class RuleV2Tests(unittest.TestCase):
 
 
 class V3Tests(unittest.TestCase):
-    """towers_v3 (Evan, 21 December 2026): a loss cap as a percent of the option's
-    price for each bot, and a 90-second rule for trades that are hovering."""
+    """towers_v3 (Evan, 28 December 2026): towers_v2 with two changes and nothing else.
+    The contract expires on the next trading day, and there is no IWM bot. The
+    towers_v3 written on 21 December (a loss cap and a 90-second rule) was wiped."""
 
     def pos(self, **kw):
-        p = {"d": 1, "entry_u": 500.0, "best_u": 500.0, "entry_px": 2.0, "qty": 4, "gap": 0.30,
-             "max_loss": 100.0, "peak_bid": 2.0, "half_sold": False, "loss_cap": 0.05}
+        p = {"d": 1, "entry_u": 500.0, "best_u": 500.0, "entry_px": 2.0, "qty": 4, "gap": 0.6,
+             "max_loss": 100.0, "peak_bid": 2.0, "half_sold": False}
         p.update(kw)
         return p
 
-    def test_the_bot_trades_towers_v2_and_only_follows_towers_v3(self):
-        self.assertEqual(TB.RULE_FILE.name, "towers_v2.json")
-        self.assertEqual(TB.SHADOW_FILE.name, "towers_v3.json")
-        self.assertEqual(TB.load_rule()["rule"], "towers_v2")
-        self.assertIn("Held by Evan", RULE3["status"])
+    def test_the_bot_trades_towers_v3(self):
+        self.assertEqual(TB.RULE_FILE.name, "towers_v3.json")
+        self.assertEqual(TB.load_rule()["rule"], "towers_v3")
+        self.assertFalse(hasattr(TB, "SHADOW_FILE"), "no held version is followed beside the live rule")
 
-    def test_towers_v3_keeps_evans_numbers(self):
-        self.assertEqual(RULE3["rule"], "towers_v3")
-        self.assertTrue(RULE3["paper"])
-        caps = {b["id"]: b["loss_cap_pct"] for b in RULE3["bots"]}
-        self.assertEqual(caps, {"qqq": 0.03, "qqq-og": 0.05, "qqq-trend": 0.07, "spy": 0.05, "iwm": 0.05})
-        self.assertEqual(S3["hover_seconds"], 90)
-        self.assertEqual({k: v for k, v in S3.items() if k != "hover_seconds"}, S2, "nothing else changed from towers_v2")
-        strip = lambda bots: [{k: v for k, v in b.items() if k != "loss_cap_pct"} for b in bots]
-        self.assertEqual(strip(RULE3["bots"]), RULE2["bots"])              # same books, risk and stops
-        self.assertTrue(RULE3["pass_mark"]["written_before_first_trade"])
+    def test_towers_v3_is_towers_v2_with_two_changes(self):
+        self.assertEqual({k: v for k, v in S3.items() if k != "expiry"}, S2, "no other setting changed")
+        self.assertEqual(S3["expiry"], "next_trading_day")
+        self.assertNotIn("expiry", S2)
+        self.assertEqual(RULE3["bots"], [b for b in RULE2["bots"] if b["id"] != "iwm"])
+        self.assertEqual([b["id"] for b in RULE3["bots"]], ["qqq", "qqq-og", "qqq-trend", "spy"])
+        self.assertEqual(RULE3["watch_towers"], ["IWM"])
         self.assertEqual(RULE3["pass_mark"]["checks"], RULE2["pass_mark"]["checks"])
-        self.assertEqual({b.id: b.loss_cap for b in map(TB.Bot, RULE3["bots"])}, caps)
-        self.assertTrue(all(b.loss_cap is None for b in map(TB.Bot, RULE2["bots"])))
+        self.assertTrue(RULE3["pass_mark"]["written_before_first_trade"])
+        self.assertTrue(RULE3["paper"])
 
-    def test_loss_cap_sells_when_the_option_is_down_the_bots_percentage(self):
+    def test_nothing_is_left_of_the_withdrawn_version(self):
+        self.assertNotIn("hover_seconds", S3)
+        self.assertFalse(any("loss_cap_pct" in b for b in RULE3["bots"]))
         on = {k: True for k in R.TOGGLES}
-        chk = lambda p, bid, secs=10, tg=on: R.exit_check(p, 500.1, bid, secs, tg, S3)
-        hold, cap = (None, ""), ("all", "loss cap")
-        p = self.pos()                                                     # paid 2.00, cap 5%
-        self.assertEqual(chk(p, 1.95), hold)                               # -2.5%
-        self.assertEqual(chk(p, 1.91), hold)                               # -4.5%
-        self.assertEqual(chk(p, 1.90), cap)                                # -5%: at the cap
-        self.assertEqual(chk(self.pos(), 1.80), cap)                       # gapped through
-        self.assertEqual(chk(self.pos(loss_cap=0.03), 1.95), hold)         # low risk: 3%
-        self.assertEqual(chk(self.pos(loss_cap=0.03), 1.94), cap)
-        self.assertEqual(chk(self.pos(loss_cap=0.07), 1.87), hold)         # high risk: 7%
-        self.assertEqual(chk(self.pos(loss_cap=0.07), 1.86), cap)
-        self.assertEqual(chk(self.pos(), 0), hold)                         # no quote: nothing to measure
-        # it follows the Stop loss switch
-        self.assertEqual(chk(self.pos(), 1.80, tg=dict(on, stop_loss=False)), hold)
-        # the cap comes before the stop on the underlying and the dollar budget, which stay as backstops
-        self.assertEqual(R.exit_check(self.pos(), 499.60, 1.80, 10, on, S3), cap)
-        self.assertEqual(R.exit_check(self.pos(), 499.60, 1.95, 10, on, S3)[1], "stop")
-        # a trade with no cap (towers_v1, towers_v2, or picked up without one) is not capped
-        self.assertEqual(chk(self.pos(loss_cap=None), 1.80), hold)
-        self.assertEqual(R.exit_check(self.pos(loss_cap=None), 500.1, 1.80, 10, on, S2), hold)
+        # a trade down 10% at 120 seconds is held: no percent loss cap and no 90-second rule
+        self.assertEqual(R.exit_check(self.pos(), 500.1, 1.80, 120, on, S3), (None, ""))
+        src = (ROOT / "towers" / "tower_bot.py").read_text() + (ROOT / "towers" / "tower_rules.py").read_text()
+        for word in ("loss_cap", "hover_seconds", "shadow"):
+            self.assertNotIn(word, src)
 
-    def test_90_second_rule_sells_a_trade_that_never_reached_the_lock(self):
+    def test_the_loss_limits_of_towers_v2_are_all_still_there(self):
         on = {k: True for k in R.TOGGLES}
-        chk = lambda p, bid, secs: R.exit_check(p, 500.1, bid, secs, on, S3)
-        hold, out = (None, ""), ("all", "90-second rule")
-        p = self.pos()
-        self.assertEqual(chk(p, 2.04, 30), hold)                           # +2%, 30 seconds in
-        self.assertEqual(chk(p, 1.96, 89), hold)                           # -2%, still inside 90 seconds
-        self.assertEqual(chk(p, 1.96, 90), out)                            # hovering below: sold at 90 seconds
-        p = self.pos()
-        chk(p, 2.08, 40)
-        self.assertEqual(chk(p, 2.08, 90), out)                            # +4%: hovering above, never reached +5%
-        self.assertEqual(chk(self.pos(), 0, 95), out)                      # no quote at 90 seconds: still sold
-        # a trade that has been up 5% or more is left to the lock and the 5-minute limit
-        p = self.pos()
-        self.assertEqual(chk(p, 2.10, 60), hold)                           # +5%
-        self.assertEqual(chk(p, 2.11, 90), hold)
-        self.assertEqual(chk(p, 2.12, 200), hold)
-        self.assertEqual(chk(p, 2.09, 201), ("all", "profit lock"))        # the lock's own rule
-        p = self.pos()
-        chk(p, 2.20, 50)                                                   # best +10%
-        self.assertEqual(chk(p, 2.18, 120), hold)
-        self.assertEqual(chk(p, 2.18, 300)[1], "5-minute limit")
-        # at 90 seconds the target and the cap keep their own names
-        self.assertEqual(chk(self.pos(), 2.30, 90), ("all", "profit target"))
-        self.assertEqual(chk(self.pos(), 1.90, 90), ("all", "loss cap"))
-        # towers_v2 has no 90-second rule
-        self.assertEqual(R.exit_check(self.pos(loss_cap=None), 500.1, 1.96, 120, on, S2), hold)
+        chk = lambda p, u, bid, secs: R.exit_check(p, u, bid, secs, on, S3)
+        self.assertEqual(chk(self.pos(), 499.39, 1.90, 10), ("all", "stop"))            # QQQ past the stop distance
+        self.assertEqual(chk(self.pos(), 500.1, 1.74, 10), ("all", "max loss"))         # 4 x $0.26 x 100 = $104 > $100
+        self.assertEqual(chk(self.pos(), 500.1, 1.90, 300)[1], "5-minute limit")
+        self.assertEqual(chk(self.pos(), 500.1, 2.30, 10), ("all", "profit target"))
+        self.assertEqual((S3["daily_loss_pct"], S3["max_premium_pct_of_book"], S3["max_contracts"]), (0.05, 0.25, 20))
+
+    def test_contract_day(self):
+        self.assertEqual(TB.contract_day("QQQ261230C00676000"), "2026-12-30")
+        self.assertEqual(TB.contract_day("SPY270104P00738000"), "2027-01-04")
+        self.assertEqual(TB.contract_day("nonsense"), "")
 
     def test_each_trade_logs_its_path(self):
         on = {k: True for k in R.TOGGLES}
@@ -355,9 +325,6 @@ class V3Tests(unittest.TestCase):
             self.assertEqual(R.exit_check(p, 500.1, bid, secs, on, S3), (None, ""))
         R.exit_check(p, 500.1, 2.04, 91, on, S3)
         self.assertEqual(R.path_note(p), "best +3.0% worst -1.0% at60 +1.0% at90 +2.0%")
-        q = self.pos()
-        R.exit_check(q, 500.1, 1.90, 12, on, S3)                           # sold at the cap after 12 seconds
-        self.assertEqual(R.path_note(q), "best +0.0% worst -5.0%")
 
 
 # ---------------------------------------------------------------------------
@@ -384,6 +351,8 @@ class FakeBroker:
         self.seed, self.drift = seed, drift or {"QQQ": 0.006, "SPY": 0.0048, "IWM": -0.0036}
         self.start = {"QQQ": 520.0, "SPY": 600.0, "IWM": 230.0}
         self.fail_quotes = False
+        self.contract_asks: list = []
+        self.no_expiry: set = set()
 
     # prices -----------------------------------------------------------------
     def path(self, sym, day):
@@ -434,6 +403,9 @@ class FakeBroker:
         return [{"symbol": s, "qty": str(q), "asset_class": "us_option"} for s, q in net.items() if q]
 
     def contracts(self, underlying, expiry, kind, lo, hi):
+        self.contract_asks.append((underlying, expiry))
+        if expiry in self.no_expiry or datetime.strptime(expiry, "%Y-%m-%d").weekday() >= 5:
+            return []                                      # no options expire on a holiday or a weekend
         ymd = expiry.replace("-", "")[2:]
         return [{"symbol": f"{underlying}{ymd}{'C' if kind == 'call' else 'P'}{k * 1000:08d}",
                  "strike_price": str(k), "tradable": True}
@@ -444,6 +416,8 @@ class FakeBroker:
         now = self.clock.now()
         u = self.price(und)
         left = max((TB.at(now.strftime("%Y-%m-%d"), "16:00") - now).total_seconds() / 60.0, 1.0)
+        if TB.contract_day(sym) > now.strftime("%Y-%m-%d"):
+            left += 390.0                                  # a later expiry has a session more to run
         tv = 0.003 * u * math.sqrt(left / 390.0) * math.exp(-abs(u - strike) / (0.004 * u))
         mid = max(0.0, (u - strike) * (1 if kind == "C" else -1)) + tv
         return round(max(0.01, mid - 0.01), 2), round(mid + 0.01, 2)
@@ -498,9 +472,8 @@ class FakeBroker:
 
 
 class Harness:
-    def __init__(self, start, watch_only=False, seed=1, drift=None, rule=None, shadow=None, feed=None, relay=None):
+    def __init__(self, start, watch_only=False, seed=1, drift=None, rule=None, feed=None, relay=None):
         self.rule = rule or RULE
-        self.shadow = shadow
         self.feed = feed if feed is not None else LF.LiveFeed(None)
         self.relay = relay if relay is not None else LR.RelaySink(None, None)
         self.tmp = tempfile.TemporaryDirectory()
@@ -531,7 +504,7 @@ class Harness:
             def entries(self, today, i):
                 seen.append(i)
                 return super().entries(today, i)
-        return Recording(self.api, self.rule, shadow=self.shadow, feed=self.feed, relay=self.relay, vault=self.vault,
+        return Recording(self.api, self.rule, feed=self.feed, relay=self.relay, vault=self.vault,
                          toggles_file=self.toggles,
                          now_fn=self.clock.now, sleep_fn=self.clock.sleep,
                          notify_fn=lambda t, b="": self.notes.append((t, b)))
@@ -670,62 +643,80 @@ class SessionTests(unittest.TestCase):
         h = Harness(TB.at(MON, "09:20"), rule=RULE3)
         self.addCleanup(h.close)
         h.jobs()
-        rows = h.trades()
-        self.assertTrue(rows)
+        rows, sigs = h.trades(), h.signals()
+        self.assertGreater(len(rows), 20, "the pretend day should produce trades")
         self.assertTrue(all(r["rule"] == "towers_v3" for r in rows))
-        caps = {b["id"]: b["loss_cap_pct"] for b in RULE3["bots"]}
-        reasons = {r["exit_reason"] for r in rows}
-        self.assertIn("loss cap", reasons)
-        self.assertIn("90-second rule", reasons)
-        self.assertTrue(reasons & {"profit lock", "profit target"}, reasons)
-        slack = S3["tick_seconds"] + 2
+        nxt = (datetime.strptime(MON, "%Y-%m-%d") + timedelta(days=1)).strftime("%Y-%m-%d")
         for r in rows:
-            held, why = int(r["hold_sec"]), r["exit_reason"]
+            self.assertEqual(TB.contract_day(r["contract"]), nxt, r)       # every contract expires the next trading day
+            self.assertIn(r["bot"], ("qqq", "qqq-og", "qqq-trend", "spy"), r)
+            self.assertNotEqual(r["tower"], "IWM", r)
+            self.assertGreaterEqual(r["entry_time"], "09:46:00", r)        # the 9:45 start stays
+            self.assertLessEqual(r["exit_time"], "15:26:00", r)            # and nothing is held overnight
+            self.assertLessEqual(int(r["hold_sec"]), S3["max_hold_seconds"] + S3["tick_seconds"] + 2, r)
+            self.assertLessEqual(float(r["entry_price"]) * 100 * int(r["qty"]),
+                                 S3["max_premium_pct_of_book"] * 10000 * 1.05 + 1, r)
             self.assertTrue(r["note"].startswith("best "), r)              # every trade logs its path
-            best = float(r["note"].split()[1].rstrip("%"))
-            if why == "90-second rule":
-                self.assertGreaterEqual(held, S3["hover_seconds"], r)
-                self.assertLessEqual(held, S3["hover_seconds"] + slack, r)
-                self.assertLess(best, 5.0, r)                              # it never reached the lock
-            if held > S3["hover_seconds"] + slack:                         # only trades that reached +5% stay longer
-                self.assertGreaterEqual(best, 5.0, r)
-            if why == "loss cap":
-                self.assertLess(float(r["pnl_pct"]), 0, r)
-            self.assertLessEqual(held, S3["max_hold_seconds"] + slack, r)
-        self.assertEqual({r["bot"] for r in rows if r["exit_reason"] == "loss cap"} - set(caps), set())
+            self.assertNotIn("towers_v3:", r["note"])                      # and nothing is followed beside it
+        self.assertFalse(any(o["symbol"].startswith("IWM") for o in h.api.orders_), "no IWM order is ever placed")
+        self.assertFalse(any(s["tower"] == "IWM" for s in sigs))
+        self.assertTrue(any(r["tower"] == "SPY" for r in rows) and any(r["tower"] == "QQQ" for r in rows))
+        self.assertIn("momentum", {r["entry_type"] for r in rows})
+        self.assertTrue(any(r["entry_time"] > "13:31:00" for r in rows), "the afternoon still trades")
         self.assertEqual(h.api.positions(), [], "nothing may be left open")
         days = json.loads((h.vault / "days.json").read_text())
         self.assertEqual((days[0]["rule"], days[0]["events"]), ("towers_v3", len(rows)))
+        feed = json.loads((h.vault / "feed" / f"{MON}.json").read_text())
+        self.assertEqual({u["id"] for u in feed["units"]}, {"qqq", "qqq-og", "qqq-trend", "spy"})
+        self.assertEqual(set(feed["towers"]), {"QQQ", "SPY", "IWM"}, "IWM's price is still read for the score")
+        # the expiry is looked up once a day for each tower and side, not on every signal
+        asked = [x for x in h.api.contract_asks if x[1] != nxt]
+        self.assertEqual(asked, [], "tomorrow is a weekday with options, so no other date is tried")
 
-    def test_towers_v3_is_followed_beside_towers_v2_without_changing_a_trade(self):
-        plain = Harness(TB.at(MON, "09:20"), rule=RULE2)
-        self.addCleanup(plain.close)
-        plain.jobs()
-        h = Harness(TB.at(MON, "09:20"), rule=RULE2, shadow=RULE3)
+    def test_towers_v3_scores_a_trade_exactly_as_towers_v2_does(self):
+        """Removing the IWM bot must not move any other bot's score: IWM's direction still counts."""
+        v2 = Harness(TB.at(MON, "09:20"), rule=RULE2)
+        self.addCleanup(v2.close)
+        v2.jobs()
+        v3 = Harness(TB.at(MON, "09:20"), rule=RULE3)
+        self.addCleanup(v3.close)
+        v3.jobs()
+        first = lambda h: next(r for r in h.trades() if r["tower"] == "QQQ")
+        a, b = first(v2), first(v3)
+        self.assertEqual((a["entry_time"], a["bot"], a["score"], a["score_parts"], a["side"]),
+                         (b["entry_time"], b["bot"], b["score"], b["score_parts"], b["side"]))
+        self.assertEqual(TB.contract_day(a["contract"]), MON)
+        self.assertGreater(TB.contract_day(b["contract"]), MON)
+        self.assertGreater(float(b["entry_price"]), float(a["entry_price"]), "a later expiry costs more")
+
+    def test_towers_v3_skips_a_holiday_and_a_weekend_to_find_the_next_expiry(self):
+        fri = (datetime.strptime(MON, "%Y-%m-%d") + timedelta(days=4)).strftime("%Y-%m-%d")
+        for holiday, want in ((1, 2), (None, 1)):
+            h = Harness(TB.at(MON, "09:20"), rule=RULE3)
+            self.addCleanup(h.close)
+            if holiday:
+                h.api.no_expiry.add((datetime.strptime(MON, "%Y-%m-%d") + timedelta(days=holiday)).strftime("%Y-%m-%d"))
+            h.jobs()
+            rows = h.trades()
+            self.assertTrue(rows)
+            day = (datetime.strptime(MON, "%Y-%m-%d") + timedelta(days=want)).strftime("%Y-%m-%d")
+            self.assertEqual({TB.contract_day(r["contract"]) for r in rows}, {day})
+        eng = Harness(TB.at(fri, "09:20"), rule=RULE3)
+        self.addCleanup(eng.close)
+        e = eng.engine()
+        t = e.towers["QQQ"]
+        self.assertEqual(e.expiry_for(t, fri, "call", 520.0),
+                         (datetime.strptime(fri, "%Y-%m-%d") + timedelta(days=3)).strftime("%Y-%m-%d"))
+
+    def test_towers_v3_sits_out_when_no_later_expiry_is_listed(self):
+        h = Harness(TB.at(MON, "09:20"), rule=RULE3)
         self.addCleanup(h.close)
+        for k in range(1, 9):
+            h.api.no_expiry.add((datetime.strptime(MON, "%Y-%m-%d") + timedelta(days=k)).strftime("%Y-%m-%d"))
         h.jobs()
-        rows, base = h.trades(), plain.trades()
-        self.assertTrue(rows)
-        strip = lambda rs: [{k: v for k, v in r.items() if k != "note"} for r in rs]
-        self.assertEqual(strip(rows), strip(base), "following towers_v3 changes no trade")
-        self.assertEqual(len(h.api.orders_), len(plain.api.orders_), "and places no order")
-        self.assertTrue(all(r["rule"] == "towers_v2" for r in rows))
-        self.assertFalse(any("towers_v3" in r["note"] for r in base))
-        early = 0
-        for r in rows:
-            v3 = r["note"].split("towers_v3: ")[1]
-            if v3 == "same":
-                continue
-            early += 1
-            why, _, secs, gain = v3.rsplit(" ", 3)
-            self.assertIn(why, ("loss cap", "90-second rule"), r)          # the only exits towers_v3 adds
-            self.assertLessEqual(int(secs.rstrip("s")), int(r["hold_sec"]), r)
-            if why == "90-second rule":
-                self.assertGreaterEqual(int(secs.rstrip("s")), S3["hover_seconds"], r)
-            else:
-                cap = next(b["loss_cap_pct"] for b in RULE3["bots"] if b["id"] == r["bot"])
-                self.assertLessEqual(float(gain.rstrip("%")), -cap * 100 + 0.05, r)
-        self.assertTrue(0 < early < len(rows), "some trades end earlier under towers_v3, some the same")
+        self.assertEqual(h.trades(), [], "it never falls back to a same-day contract")
+        self.assertEqual(h.api.orders_, [])
+        self.assertTrue(any(s["reason"] == "no next-day contract" for s in h.signals()))
 
     def test_watch_only_day_places_no_orders(self):
         h = Harness(TB.at(MON, "09:20"), watch_only=True)

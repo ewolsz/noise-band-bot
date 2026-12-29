@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Scalp City towers: momentum trading of same-day options on QQQ, SPY and IWM,
-on an Alpaca PAPER account. Rule file: towers/rules/towers_v2.json.
+"""Scalp City towers: momentum trading of options on QQQ and SPY, on an Alpaca
+PAPER account. Rule file: towers/rules/towers_v3.json (from 29 December 2026:
+contracts that expire the next trading day, sold the same day; no IWM bot).
 
     python3 towers/tower_bot.py session        # wait for the session, trade it, wrap up the day
     python3 towers/tower_bot.py status         # account, positions, switches
@@ -8,9 +9,10 @@ on an Alpaca PAPER account. Rule file: towers/rules/towers_v2.json.
     python3 towers/tower_bot.py flatten        # sell every tower option position now
     python3 towers/tower_bot.py report         # results so far, per bot
 
-Three towers, five bots: QQQ (low risk), QQQ OG (moderate), QQQ Trend (high),
-SPY (moderate), IWM (moderate). The bots in a tower see the same signals; they
-differ in loss budget and stop distance.
+Four bots: QQQ (low risk), QQQ OG (moderate), QQQ Trend (high), SPY (moderate).
+The bots in a tower see the same signals; they differ in loss budget and stop
+distance. IWM's price is still read for the score's "other towers agree" points;
+no IWM order is placed.
 
 Safety:
   - Paper only. The trading URL is Alpaca's paper endpoint; no setting changes it.
@@ -33,6 +35,7 @@ import csv
 import json
 import math
 import os
+import re
 import sys
 import time as _time
 import urllib.error
@@ -51,12 +54,7 @@ import live_relay as LR  # noqa: E402
 ET = ZoneInfo("America/New_York")
 TRADING_URL = "https://paper-api.alpaca.markets"     # paper. Do not change.
 DATA_URL = "https://data.alpaca.markets"
-RULE_FILE = HERE / "rules" / "towers_v2.json"
-# A held rule version, followed beside each live trade (Evan, 21 December 2026: "hold
-# towers v3 ... test it compared to v2's results but let v2 do the actual run"). It
-# places no orders and changes nothing the live rule does; each trade's note says
-# whether it would have sold first.
-SHADOW_FILE = HERE / "rules" / "towers_v3.json"
+RULE_FILE = HERE / "rules" / "towers_v3.json"
 TOGGLES_FILE = HERE / "config" / "toggles.json"
 VAULT = HERE / "vault"
 TAG = "tw"
@@ -128,6 +126,12 @@ def load_rule(path: Path = RULE_FILE) -> dict:
     if rule.get("paper") is not True:
         sys.exit("rule file: the towers are paper-only")
     return rule
+
+
+def contract_day(symbol: str) -> str:
+    """The expiry date inside an option symbol: QQQ261230C00676000 -> 2026-12-30."""
+    m = re.search(r"(\d{6})[CP]\d{8}$", symbol)
+    return f"20{m.group(1)[:2]}-{m.group(1)[2:4]}-{m.group(1)[4:6]}" if m else ""
 
 
 def tag_key(bot_id: str) -> str:
@@ -290,7 +294,6 @@ class Bot:
     def __init__(self, spec: dict):
         self.id, self.name, self.tower = spec["id"], spec["name"], spec["tower"]
         self.risk, self.risk_pct, self.stop_atr = spec["risk"], spec["risk_pct"], spec["stop_atr"]
-        self.loss_cap = spec.get("loss_cap_pct")          # towers_v3: sell when the option is down this much
         self.start_book = float(spec["book"])
         self.book = self.start_book          # balance at the start of today
         self.day_pnl = 0.0                   # realized today
@@ -308,13 +311,14 @@ class Tower:
         self.read = None
         self.avg_open_range = None
         self.contract_cache: dict = {}
+        self.expiry = None                   # (day, expiry date) once found, for rules that trade a later expiry
         self.no_contract_noted = False
 
 
 class Engine:
     def __init__(self, api, rule: dict | None = None, vault: Path = VAULT,
                  toggles_file: Path = TOGGLES_FILE, now_fn=now_et, sleep_fn=_time.sleep,
-                 notify_fn=notify, fetch_toggles=None, shadow="auto", feed="auto", relay="auto"):
+                 notify_fn=notify, fetch_toggles=None, feed="auto", relay="auto"):
         self.api = api
         if relay == "auto":                                # the real bot sends the day so far to the live relay
             relay = LR.RelaySink.from_env() if rule is None else LR.RelaySink(None, None)
@@ -323,18 +327,16 @@ class Engine:
         if feed == "auto":                                 # the real bot posts each trade as it happens; tests say
             feed = LF.LiveFeed.from_env() if rule is None else LF.LiveFeed(None)
         self.feed = feed
-        if shadow == "auto":                               # the real bot follows the held version; tests say which
-            shadow = load_rule(SHADOW_FILE) if rule is None and SHADOW_FILE.exists() else None
         self.rule = rule or load_rule()
         self.S = self.rule["settings"]
-        self.shadow = shadow if shadow and shadow["rule"] != self.rule["rule"] else None
-        self.shadow_caps = {b["id"]: b.get("loss_cap_pct") for b in self.shadow["bots"]} if self.shadow else {}
         self.vault = Path(vault)
         self.toggles_file = Path(toggles_file)
         self.now, self.sleep, self.notify = now_fn, sleep_fn, notify_fn
         self.fetch_toggles = fetch_toggles
         self.bots = [Bot(b) for b in self.rule["bots"]]
-        self.towers = {s: Tower(s) for s in dict.fromkeys(b.tower for b in self.bots)}
+        # A watched tower has no bot: its price is read for the score only, and nothing is bought on it.
+        self.towers = {s: Tower(s) for s in dict.fromkeys(
+            [b.tower for b in self.bots] + list(self.rule.get("watch_towers", [])))}
         self.toggles = json.loads(self.toggles_file.read_text())
         self.toggles_at = None
         self.job_start = self.now()
@@ -466,7 +468,6 @@ class Engine:
                 b.pos = {"contract": sym, "d": 0, "qty": h["qty"], "qty0": h["qty"],
                          "entry_px": h["px"], "entry_u": None, "best_u": None, "gap": 0.0,
                          "max_loss": b.risk_pct * b.book, "peak_bid": h["px"], "half_sold": False,
-                         "loss_cap": b.loss_cap,
                          "opened": h["at"] or self.now(), "proceeds": 0.0, "sold": 0,
                          "score": "", "parts": {}, "etype": "recovered", "level": "",
                          "entry_bid": "", "entry_ask": "", "note": "picked up after a restart"}
@@ -561,14 +562,40 @@ class Engine:
 
     # -- entries ------------------------------------------------------------
 
+    def expiry_for(self, t: Tower, today: str, kind: str, price: float):
+        """The expiry date the rule trades. towers_v1 and v2: today. towers_v3: the next
+        trading day, found as the first day after today on which the exchange lists
+        this fund's options (weekends and holidays have none). Looked up once a day."""
+        if self.S.get("expiry", "today") == "today":
+            return today
+        if t.expiry and t.expiry[0] == today:
+            return t.expiry[1]
+        day = datetime.strptime(today, "%Y-%m-%d")
+        for k in range(1, 8):
+            cand = day + timedelta(days=k)
+            if cand.weekday() >= 5:
+                continue
+            ymd = cand.strftime("%Y-%m-%d")
+            if self.api.contracts(t.symbol, ymd, kind, price * 0.99, price * 1.01):
+                t.expiry = (today, ymd)
+                self.log(t.symbol, f"Trading contracts that expire {ymd} (the next trading day).", "info")
+                return ymd
+        return None
+
     def contract_for(self, t: Tower, today: str, d: int, price: float):
         kind = "call" if d > 0 else "put"
         c = t.contract_cache.get(kind)
         if not c or not (c["lo"] + 1 <= price <= c["hi"] - 1):
+            expiry = self.expiry_for(t, today, kind, price)
+            if not expiry:
+                return None
             lo, hi = price * 0.97, price * 1.03
-            c = {"lo": lo, "hi": hi, "list": self.api.contracts(t.symbol, today, kind, lo, hi)}
+            c = {"lo": lo, "hi": hi, "list": self.api.contracts(t.symbol, expiry, kind, lo, hi)}
             t.contract_cache[kind] = c
-        return R.pick_contract(c["list"], price)
+        con = R.pick_contract(c["list"], price)
+        if con and self.S.get("expiry", "today") != "today" and contract_day(con["symbol"]) <= today:
+            return None                                    # never a contract that expires today on this rule
+        return con
 
     def entries(self, today: str, i: int):
         S = self.S
@@ -617,10 +644,12 @@ class Engine:
             if any(g is None for g in gates.values()):
                 con = self.contract_for(t, today, d, price)
                 if not con:
-                    reason = "no same-day contract"
+                    same_day = S.get("expiry", "today") == "today"
+                    reason = "no same-day contract" if same_day else "no next-day contract"
                     if not t.no_contract_noted:
                         t.no_contract_noted = True
-                        self.log(sym, "No option expiring today was found. The tower sits out until one is.", "bad")
+                        self.log(sym, f"No option expiring {'today' if same_day else 'on the next trading day'} "
+                                      "was found. The tower sits out until one is.", "bad")
                 else:
                     bid, ask = self.api.option_quotes([con["symbol"]]).get(con["symbol"], (0, 0))
                     mid = (bid + ask) / 2 if bid and ask else 0
@@ -688,13 +717,8 @@ class Engine:
         px = float(o["filled_avg_price"])
         b.pos = {"contract": contract, "d": d, "qty": fq, "qty0": fq, "entry_px": px, "entry_u": u,
                  "best_u": u, "gap": gap, "max_loss": budget, "peak_bid": px, "half_sold": False,
-                 "loss_cap": b.loss_cap,
                  "opened": self.now(), "proceeds": 0.0, "sold": 0, "score": sc, "parts": parts,
                  "etype": etype, "level": t.read["level"], "entry_bid": bid, "entry_ask": ask, "note": ""}
-        if self.shadow:                                    # the same trade as the held version would see it
-            b.pos["shadow"] = {"out": None, "pos": {
-                "d": d, "entry_u": u, "best_u": u, "entry_px": px, "qty": fq, "gap": gap, "max_loss": budget,
-                "peak_bid": px, "half_sold": False, "loss_cap": self.shadow_caps.get(b.id)}}
         self.log(b.id, f"Bought {fq} x {contract} at ${px:.2f} ({'calls' if d > 0 else 'puts'}, "
                        f"{etype}, score {sc}). {t.symbol} {u:.2f}, stop gap {gap:.2f}.", "in")
         self.tell(lambda: LF.bought_line(b.id, fq, contract, px, self.now()))
@@ -724,32 +748,10 @@ class Engine:
             else:
                 secs = (self.now() - p["opened"]).total_seconds()
                 action, reason = R.exit_check(p, u, bid, secs, self.tg(b.tower, b.id), self.S)
-                if action is None:
-                    self.shadow_look(b, u, bid, secs)
             if action == "all":
                 self.sell(today, b, p["qty"], reason, bid, ask, u)
             elif action == "half":
                 self.sell(today, b, p["qty"] // 2, reason, bid, ask, u)
-
-    def shadow_look(self, b: Bot, u, bid, secs):
-        """The held rule version on a trade the live rule is still holding: note the first
-        moment it would have sold. No order is placed and the live trade is not touched."""
-        sh = b.pos.get("shadow") if self.shadow else None
-        if not sh or sh["out"]:
-            return
-        try:
-            action, reason = R.exit_check(sh["pos"], u, bid, secs, self.tg(b.tower, b.id), self.shadow["settings"])
-            if action:
-                gain = f"{(bid / sh['pos']['entry_px'] - 1.0) * 100:+.1f}%" if bid else "no-quote"
-                sh["out"] = f"{reason} at {int(secs)}s {gain}"
-        except Exception as e:                             # never let the comparison disturb a live trade
-            sh["out"] = "not followed"
-            print(f"[{self.shadow['rule']} not followed on {b.id}: {str(e)[:120]}]", flush=True)
-
-    def shadow_note(self, p: dict) -> str:
-        if not self.shadow or "shadow" not in p:
-            return ""
-        return f"{self.shadow['rule']}: {p['shadow']['out'] or 'same'}"
 
     def sell(self, today, b: Bot, qty, reason, bid, ask, u):
         p = b.pos
@@ -800,7 +802,7 @@ class Engine:
             "max_loss": f"{p['max_loss']:.2f}", "entry_bid": p["entry_bid"], "entry_ask": p["entry_ask"],
             "exit_bid": bid or "", "exit_ask": ask or "",
             "toggles": json.dumps(self.tg(b.tower, b.id), separators=(",", ":")),
-            "note": "; ".join(x for x in (R.path_note(p), self.shadow_note(p), p["note"]) if x)}
+            "note": "; ".join(x for x in (R.path_note(p), p["note"]) if x)}
         append_csv(self.vault / "trades.csv", TRADE_FIELDS, rec)
         self.live_rows.append(live_row(rec))
         b.day_pnl += pnl
