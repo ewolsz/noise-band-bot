@@ -2,6 +2,19 @@
 
 Fixes and changes that are not rule changes go here, newest first. A change to any setting in the rule file is a new rule version instead.
 
+## 2026-12-28 (Mon evening) — towers_v3 written and switched on for Tuesday 29 December (Evan)
+
+Evan, 28 December: "I want v2 overwritten. The next one will be v3, not v4. I understand a v3 has already been created but v3 as it is should be wiped. I want to refine the v3 model to keep the 9:45 time, remove IWM so we can switch to four towers (3 QQQ and 1 SPY)." Then: "V3 should start tomorrow. Option A should be the choice and we will adjust as is." (Option A: contracts that expire the next trading day, entries until 3:10 PM, no 1:30 PM stop.)
+
+- **Rule version.** `towers/rules/towers_v3.json` rewritten before any trade: towers_v2 with two changes and nothing else. (1) `"expiry": "next_trading_day"`: the contract is the nearest strike expiring on the first day after today on which the exchange lists that fund's options; (2) no IWM bot. Pass mark unchanged (100 trades per bot before any reading, 300 for a verdict; average result per trade after the spread above zero with the low end of its 95% range above zero; worst drop no worse than 20%). Only trades from 29 December count towards it. towers_v2 stopped after 28 December with 473 trades; `towers_v2.json` and its trades stay on record.
+- **The earlier towers_v3 is wiped.** The file of 21 December (a loss cap per bot and a 90-second rule; held, then withdrawn on 22 December before any trade) is replaced by the file above. Its code is removed: the loss cap and the 90-second rule in `tower_rules.py`, and the follow beside each trade in `tower_bot.py`. Each trade's path note (best, worst, at 60 and 90 seconds) stays; the `towers_v3: ...` part of the note is gone from 29 December.
+- **How the expiry is found.** `Engine.expiry_for` asks Alpaca's contract list for tomorrow, then the next weekday, and so on (up to a week), using the same call the bot has used since 15 December, and takes the first date that has contracts. Looked up once a day per tower. If none is found the tower sits out and logs it; it never falls back to a same-day contract, and a contract that expires today is refused on this rule.
+- **IWM.** Not traded. `"watch_towers": ["IWM"]` keeps its price in the read so the score's "other towers agree" points are worked out exactly as in towers_v2 (tested: the first QQQ trade of a pretend day has the same time, bot, score and score parts on v2 and v3). The IWM switches in `toggles.json` are untouched and now do nothing.
+- **Unchanged.** The 9:45 start, the entries, the score, the stops, the dollar loss budget, the daily loss limit, the caps (20 contracts, premium at most 25% of the book), the profit steps, the 5-minute limit, 3:10 PM last entry and 3:25 PM flat, the early-close sit-out, the switches, the workflows, the live feed and the live relay.
+- **Page data.** `towers/page/build_data.py` reads `towers_v3.json`. IWM's bot keeps its place and its record on the page (marked `retired`) until the page is redesigned, so the page file has the same shape as before.
+- **Checked.** Self-check on made-up prices with a pretend broker; a pretend day on towers_v3 trades only QQQ and SPY contracts that expire the next trading day, leaves nothing open, and skips a holiday and a weekend when finding the expiry.
+- **Not checked, because it needs Alpaca and an open market:** that Alpaca's list returns next-day contracts for QQQ and SPY the way it returns same-day ones, and their quotes and fills. First real check: the open on Tuesday 29 December. If the lookup fails the bots sit out; they do not trade something else.
+
 ## 2026-12-22 (Tue, about midnight) — live feed and live relay switched on for Wednesday 23 December (Evan)
 
 Evan: "ok secrets are in there. if its all set up, lets do it for tomorrow."

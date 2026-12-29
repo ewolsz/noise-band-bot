@@ -68,13 +68,21 @@ def weather_for(vault: Path, now: datetime):
 def build(repo: Path) -> dict:
     tw = repo / "towers"
     vault = tw / "vault"
-    rule = json.loads((tw / "rules" / "towers_v2.json").read_text())
+    rule = json.loads((tw / "rules" / "towers_v3.json").read_text())      # the rule the bot trades
     toggles = json.loads((tw / "config" / "toggles.json").read_text())
     days = json.loads((vault / "days.json").read_text()) if (vault / "days.json").exists() else []
     books = json.loads((vault / "books.json").read_text()) if (vault / "books.json").exists() else {}
     trades = [r for r in read_csv(vault / "trades.csv")]
     signals = read_csv(vault / "signals.csv")
-    bots = rule["bots"]
+    bots = list(rule["bots"])
+    # A bot that traded on an earlier version and is not in this one (IWM, removed in
+    # towers_v3) keeps its place and its record on the page until the page is redesigned.
+    for old in ("towers_v2.json", "towers_v1.json"):
+        f = tw / "rules" / old
+        if f.exists():
+            for b in json.loads(f.read_text())["bots"]:
+                if b["id"] not in {x["id"] for x in bots} and any(r["bot"] == b["id"] for r in trades):
+                    bots.append(dict(b, retired=True))
     tower_ids = list(dict.fromkeys(b["tower"] for b in bots))
     name_of = {b["id"]: b["name"] for b in bots}
 
@@ -158,7 +166,7 @@ def build(repo: Path) -> dict:
             c += x
             curve.append(round(c, 2))
         stats.append({"id": b["id"], "name": b["name"], "tower": b["tower"], "risk": b["risk"],
-                      "risk_pct": b["risk_pct"], "stop_atr": b["stop_atr"],
+                      "risk_pct": b["risk_pct"], "stop_atr": b["stop_atr"], "retired": bool(b.get("retired")),
                       "book_start": b["book"], "book": books.get(b["id"], b["book"]),
                       "trades": len(pn), "on_rule": sum(1 for r in rows if r["rule"] == rule["rule"]),
                       "wins": len(wins), "total": round(sum(pn), 2),
