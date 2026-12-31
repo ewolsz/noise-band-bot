@@ -1660,3 +1660,32 @@ day,time,rule,tower,bot,direction,entry_type,score,action,reason,qty,contract,bi
 2026-12-31,12:15:11,towers_v3,SPY,spy,down,continuation,95,buy,,7,SPY270104P00720000,3.35,3.4,720.48,726.49
 2026-12-31,12:17:08,towers_v3,SPY,spy,down,continuation,95,buy,,8,SPY270104P00720000,3.45,3.5,720.27,726.49
 2026-12-31,12:26:18,towers_v3,SPY,spy,down,pullback,85,skip,trend filter,,,,,720.87,726.49
+2026-12-31,13:20:09,towers_v3,QQQ,qqq,down,pullback,95,buy,,5,QQQ270104P00658000,4.2,4.25,657.75,666.35
+2026-12-31,13:20:09,towers_v3,QQQ,qqq-og,down,pullback,95,buy,,5,QQQ270104P00658000,4.2,4.25,657.75,666.35
+2026-12-31,13:20:09,towers_v3,QQQ,qqq-trend,down,pullback,95,buy,,3,QQQ270104P00658000,4.2,4.25,657.75,666.35
+2026-12-31,13:25:08,towers_v3,SPY,spy,down,pullback,75,skip,trend filter,,,,,720.16,726.49
+2026-12-31,13:37:08,towers_v3,SPY,spy,down,pullback,75,skip,trend filter,,,,,721.03,726.49
+2026-12-31,13:44:08,towers_v3,QQQ,qqq,down,pullback,65,skip,trend filter,,,,,659.63,666.35
+2026-12-31,13:44:08,towers_v3,QQQ,qqq-og,down,pullback,65,skip,trend filter,,,,,659.63,666.35
+2026-12-31,13:44:08,towers_v3,QQQ,qqq-trend,down,pullback,65,skip,trend filter,,,,,659.63,666.35
+2026-12-31,14:10:08,towers_v3,QQQ,qqq,down,pullback,70,skip,trend filter,,,,,660.28,666.35
+2026-12-31,14:10:08,towers_v3,QQQ,qqq-og,down,pullback,70,skip,trend filter,,,,,660.28,666.35
+2026-12-31,14:10:08,towers_v3,QQQ,qqq-trend,down,pullback,70,skip,trend filter,,,,,660.28,666.35
+2026-12-31,14:10:08,towers_v3,SPY,spy,down,pullback,70,skip,trend filter,,,,,721.39,726.49
+2026-12-31,14:20:08,towers_v3,QQQ,qqq,down,pullback,70,skip,trend filter,,,,,659.99,666.35
+2026-12-31,14:20:08,towers_v3,QQQ,qqq-og,down,pullback,70,skip,trend filter,,,,,659.99,666.35
+2026-12-31,14:20:08,towers_v3,QQQ,qqq-trend,down,pullback,70,skip,trend filter,,,,,659.99,666.35
+2026-12-31,14:20:08,towers_v3,SPY,spy,down,pullback,70,skip,trend filter,,,,,721.22,726.49
+2026-12-31,14:28:08,towers_v3,SPY,spy,down,pullback,90,buy,,8,SPY270104P00721000,3.2,3.25,721.22,726.49
+2026-12-31,14:38:08,towers_v3,SPY,spy,down,continuation,95,buy,,8,SPY270104P00721000,3.2,3.25,720.94,726.49
+2026-12-31,14:44:08,towers_v3,QQQ,qqq,down,pullback,95,buy,,5,QQQ270104P00660000,3.95,4.0,659.98,666.35
+2026-12-31,14:44:08,towers_v3,QQQ,qqq-og,down,pullback,95,buy,,5,QQQ270104P00660000,3.95,4.0,659.98,666.35
+2026-12-31,14:44:08,towers_v3,QQQ,qqq-trend,down,pullback,95,skip,one contract is over the loss budget,0,QQQ270104P00660000,3.95,4.0,659.98,666.35
+2026-12-31,14:45:09,towers_v3,SPY,spy,down,pullback,95,buy,,8,SPY270104P00721000,3.25,3.3,720.97,726.49
+2026-12-31,14:50:08,towers_v3,QQQ,qqq,down,pullback,65,skip,trend filter,,,,,660.06,666.35
+2026-12-31,14:50:08,towers_v3,QQQ,qqq-og,down,pullback,65,skip,trend filter,,,,,660.06,666.35
+2026-12-31,14:50:08,towers_v3,QQQ,qqq-trend,down,pullback,65,skip,trend filter,,,,,660.06,666.35
+2026-12-31,14:50:08,towers_v3,SPY,spy,down,pullback,70,skip,trend filter,,,,,721.17,726.49
+2026-12-31,14:58:08,towers_v3,QQQ,qqq,down,continuation,65,skip,trend filter,,,,,661.12,666.35
+2026-12-31,15:04:08,towers_v3,SPY,spy,down,pullback,70,skip,trend filter,,,,,722.23,726.49
+2026-12-31,15:07:08,towers_v3,QQQ,qqq,down,continuation,65,skip,trend filter,,,,,661.32,666.35
