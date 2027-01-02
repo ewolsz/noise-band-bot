@@ -810,6 +810,42 @@ class SessionTests(unittest.TestCase):
         days = json.loads((h.vault / "days.json").read_text())
         self.assertEqual((days[0]["rule"], days[0]["events"]), ("towers_v4", len(rows)))
 
+    def test_the_phone_note_uses_evans_bot_names(self):
+        """Evan, 2 January 2027: the 3:25 PM note says QQQ Low, QQQ Mod and QQQ High, as the page and Discord do."""
+        h = Harness(TB.at(MON, "09:20"), rule=RULE4)
+        self.addCleanup(h.close)
+        h.jobs()
+        title, body = next((t, b) for t, b in h.notes if t.startswith(f"Towers {MON}:"))
+        for name in ("QQQ Low: ", "QQQ Mod: ", "QQQ High: ", "SPY: "):
+            self.assertIn("\n" + name, "\n" + body, body)
+        for old in ("QQQ OG", "QQQ Trend", "\nQQQ: "):
+            self.assertNotIn(old, "\n" + body, body)
+        self.assertEqual([b.name for b in h.engine().bots], ["QQQ Low", "QQQ Mod", "QQQ High", "SPY"])
+        self.assertEqual([b["id"] for b in RULE4["bots"]], ["qqq", "qqq-og", "qqq-trend", "spy"], "ids are unchanged")
+
+    def test_status_counts_todays_filled_orders_and_places_none(self):
+        """The early-morning check: is it trading? Read-only."""
+        h = Harness(TB.at(MON, "09:20"), rule=RULE4)
+        self.addCleanup(h.close)
+        say = lambda: self._status(h)
+        self.assertIn(f"Tower orders filled today ({MON}): none.", say())
+        h.jobs()
+        rows, orders_before = h.trades(), len(h.api.orders_)
+        out = say()
+        self.assertEqual(len(h.api.orders_), orders_before, "status places no order")
+        self.assertIn(f"Tower orders filled today ({MON}): {len(rows)} buys, {len(rows)} sells.", out)
+        for bot, name in (("qqq", "QQQ Low"), ("qqq-og", "QQQ Mod"), ("qqq-trend", "QQQ High"), ("spy", "SPY")):
+            n = sum(r["bot"] == bot for r in rows)
+            self.assertIn(f"{name} {n} buys, {n} sells", out)
+        self.assertIn("Last fill: ", out)
+        self.assertIn("Positions: none", out)
+
+    def _status(self, h):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            TB.cmd_status(h.api, now=h.clock.now())
+        return buf.getvalue()
+
     def test_towers_v4_enters_exactly_as_towers_v3_does(self):
         """Only the way a profit is taken changed: the first trade of the day is bought the same way."""
         v3 = Harness(TB.at(MON, "09:20"), rule=RULE3)
