@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Scalp City towers: momentum trading of options on QQQ and SPY, on an Alpaca
-PAPER account. Rule file: towers/rules/towers_v3.json (from 29 December 2026:
-contracts that expire the next trading day, sold the same day; no IWM bot).
+PAPER account. Rule file: towers/rules/towers_v4.json (from 4 January 2027:
+towers_v3 with one profit target per bot in place of the small-profit lock.
+towers_v3, from 29 December 2026: contracts that expire the next trading day,
+sold the same day; no IWM bot).
 
     python3 towers/tower_bot.py session        # wait for the session, trade it, wrap up the day
     python3 towers/tower_bot.py status         # account, positions, switches
@@ -10,8 +12,8 @@ contracts that expire the next trading day, sold the same day; no IWM bot).
     python3 towers/tower_bot.py report         # results so far, per bot
 
 Four bots: QQQ (low risk), QQQ OG (moderate), QQQ Trend (high), SPY (moderate).
-The bots in a tower see the same signals; they differ in loss budget and stop
-distance. IWM's price is still read for the score's "other towers agree" points;
+The bots in a tower see the same signals; they differ in loss budget, stop
+distance and (QQQ Trend only) profit target. IWM's price is still read for the score's "other towers agree" points;
 no IWM order is placed.
 
 Safety:
@@ -54,7 +56,7 @@ import live_relay as LR  # noqa: E402
 ET = ZoneInfo("America/New_York")
 TRADING_URL = "https://paper-api.alpaca.markets"     # paper. Do not change.
 DATA_URL = "https://data.alpaca.markets"
-RULE_FILE = HERE / "rules" / "towers_v3.json"
+RULE_FILE = HERE / "rules" / "towers_v4.json"
 TOGGLES_FILE = HERE / "config" / "toggles.json"
 VAULT = HERE / "vault"
 TAG = "tw"
@@ -294,6 +296,7 @@ class Bot:
     def __init__(self, spec: dict):
         self.id, self.name, self.tower = spec["id"], spec["name"], spec["tower"]
         self.risk, self.risk_pct, self.stop_atr = spec["risk"], spec["risk_pct"], spec["stop_atr"]
+        self.profit_target = spec.get("profit_target")    # towers_v4: the gain at which the whole trade is sold
         self.start_book = float(spec["book"])
         self.book = self.start_book          # balance at the start of today
         self.day_pnl = 0.0                   # realized today
@@ -329,6 +332,7 @@ class Engine:
         self.feed = feed
         self.rule = rule or load_rule()
         self.S = self.rule["settings"]
+        self._exit_settings: dict = {}                     # per bot, see exit_settings
         self.vault = Path(vault)
         self.toggles_file = Path(toggles_file)
         self.now, self.sleep, self.notify = now_fn, sleep_fn, notify_fn
@@ -563,7 +567,7 @@ class Engine:
     # -- entries ------------------------------------------------------------
 
     def expiry_for(self, t: Tower, today: str, kind: str, price: float):
-        """The expiry date the rule trades. towers_v1 and v2: today. towers_v3: the next
+        """The expiry date the rule trades. towers_v1 and v2: today. towers_v3 and v4: the next
         trading day, found as the first day after today on which the exchange lists
         this fund's options (weekends and holidays have none). Looked up once a day."""
         if self.S.get("expiry", "today") == "today":
@@ -747,11 +751,21 @@ class Engine:
                 action, reason = "all", force
             else:
                 secs = (self.now() - p["opened"]).total_seconds()
-                action, reason = R.exit_check(p, u, bid, secs, self.tg(b.tower, b.id), self.S)
+                action, reason = R.exit_check(p, u, bid, secs, self.tg(b.tower, b.id), self.exit_settings(b))
             if action == "all":
                 self.sell(today, b, p["qty"], reason, bid, ask, u)
             elif action == "half":
                 self.sell(today, b, p["qty"] // 2, reason, bid, ask, u)
+
+    def exit_settings(self, b: Bot) -> dict:
+        """The settings an open trade of this bot is checked against: the rule's, with the
+        bot's own profit target beside them when it has one (towers_v4). A rule whose
+        bots have no target (towers_v1 to v3) is checked against its settings as written."""
+        if b.profit_target is None:
+            return self.S
+        if b.id not in self._exit_settings:
+            self._exit_settings[b.id] = dict(self.S, profit_target=b.profit_target)
+        return self._exit_settings[b.id]
 
     def sell(self, today, b: Bot, qty, reason, bid, ask, u):
         p = b.pos

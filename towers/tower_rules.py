@@ -1,9 +1,10 @@
-"""Scalp City towers: the trading rule in one place (towers_v1, towers_v2 and towers_v3).
+"""Scalp City towers: the trading rule in one place (towers_v1 to towers_v4).
 
 Which version applies is decided by the settings in the rule file: towers_v2
 adds a morning momentum window, a wave gate and a small-profit lock; towers_v3
 is towers_v2 with a later expiry (chosen in tower_bot.py) and no IWM bot, so it
-adds no rule here.
+adds no rule here; towers_v4 is towers_v3 with one profit target per bot in
+place of the small-profit lock.
 
 Pure functions on plain lists, so the rule can be tested without a broker.
 A session is up to 390 one-minute bars, index 0 = the 9:30 bar.
@@ -290,8 +291,15 @@ def exit_check(pos: dict, u, bid, held_seconds: float, tg: dict, s: dict):
         if bid and (pos["entry_px"] - bid) * 100.0 * pos["qty"] >= pos["max_loss"]:
             return "all", "max loss"
 
-    if tg.get("profit_lock", True) and bid and "lock_floor_gain" in s:
-        # towers_v2: small profits (Evan, 20 December 2026).
+    if tg.get("profit_lock", True) and bid and s.get("profit_target"):
+        # towers_v4: one target for the bot (Evan, 29 December 2026). The whole trade is
+        # sold the first time the bid is up by the target against the price paid. There
+        # is no trail and no second step. s["profit_target"] is the bot's own figure,
+        # put beside the rule's settings by the engine (Engine.exit_settings).
+        if bid / pos["entry_px"] - 1.0 >= s["profit_target"] - 1e-9:      # 2.06 / 2.00 - 1 is 0.030000000000000027
+            return "all", "profit target"
+    elif tg.get("profit_lock", True) and bid and "lock_floor_gain" in s:
+        # towers_v2 and towers_v3: small profits (Evan, 20 December 2026).
         #   up 15%: sell.
         #   has been up 7% or more: sell once it is 2 points below its best.
         #   has been up 5% but never 7%: sell as soon as it drops below 5%.
@@ -305,7 +313,7 @@ def exit_check(pos: dict, u, bid, held_seconds: float, tg: dict, s: dict):
                 return "all", "profit lock"
         elif peak_gain >= s["lock_floor_gain"] - tiny and gain < s["lock_floor_gain"] - tiny:
             return "all", "profit lock"
-    elif tg.get("profit_lock", True) and bid:
+    elif tg.get("profit_lock", True) and bid and "lock_at_gain" in s:      # towers_v1
         e = pos["entry_px"]
         peak_gain = pos["peak_bid"] / e - 1.0
         if peak_gain >= s["lock_at_gain"]:
