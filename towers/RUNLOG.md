@@ -2,6 +2,15 @@
 
 Fixes and changes that are not rule changes go here, newest first. A change to any setting in the rule file is a new rule version instead.
 
+## 2027-01-02 (Sat, about 10:15 AM) — Bot names in the phone note; a fills line in `status`; Evan's pass-mark answer (not rule changes)
+
+Evan, 2 January 2027, after the towers_v4 report. On the pass mark: "let's keep this. It's better to test it with rougher parameters than the market, but I do want a note each day with what it would've been with regular testing and harsh testing." On the names in the 3:25 PM phone note: "change it I guess." On the first-day check: "I want the check to run early in the morning ... If it hasn't been working I'd like to know soon."
+
+- **Names.** `tower_bot.Bot.name` now comes from `live_feed.BOT_NAMES` (QQQ Low, QQQ Mod, QQQ High, SPY), the names the page and Discord already use. The 3:25 PM phone note, the "sell keeps failing" note and the job summaries use them. The rule file's ids (`qqq`, `qqq-og`, `qqq-trend`, `spy`), the order tags and the Vault's columns are unchanged.
+- **Status.** `tower_bot.py status` (read-only) also prints the rule file in use and the tower orders Alpaca has filled today, per bot, with the time of the last fill. This is what the early-morning check reads, because a running session's own log cannot be read until the job ends. It lists orders and places none (tested).
+- **Pass mark.** Unchanged: the spread-charged measure. `towers_v4.json`'s `pass_mark.also_reported` now records Evan's answer in place of "not answered". No check and no setting changed; towers_v4 had not traded. The daily message (a scheduled task, not this repository) now adds the regular test (bought at the ask, sold at the bid) and the harsh test (spread charged) under the as-filled result.
+- **Checked.** Two tests written first and seen to fail, then pass; 132 tests in all. No entry, exit, size or setting is touched.
+
 ## 2027-01-02 (Sat morning) — towers_v4 written and switched on for Monday 4 January (Evan)
 
 Evan, 29 December 2026: "I want to do 3% for QQQ low, SPY, and QQQ mod. QQQ High will be moved down to 5%. the only difference between low and mod will be loss limit. Lets put this in effect on Saturday." The same evening he confirmed that QQQ High's 5% is its profit target, and agreed to keep the stop distances as they are (QQQ Low 1.0, QQQ Mod 1.5, QQQ High 2.5 times the average 1-minute range).

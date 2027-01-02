@@ -11,9 +11,10 @@ sold the same day; no IWM bot).
     python3 towers/tower_bot.py flatten        # sell every tower option position now
     python3 towers/tower_bot.py report         # results so far, per bot
 
-Four bots: QQQ (low risk), QQQ OG (moderate), QQQ Trend (high), SPY (moderate).
+Four bots: QQQ (low risk), QQQ OG (moderate), QQQ Trend (high), SPY (moderate); in the
+phone note, the logs, Discord and the page they are named QQQ Low, QQQ Mod, QQQ High and SPY.
 The bots in a tower see the same signals; they differ in loss budget, stop
-distance and (QQQ Trend only) profit target. IWM's price is still read for the score's "other towers agree" points;
+distance and (QQQ High only) profit target. IWM's price is still read for the score's "other towers agree" points;
 no IWM order is placed.
 
 Safety:
@@ -294,7 +295,10 @@ class Alpaca:
 
 class Bot:
     def __init__(self, spec: dict):
-        self.id, self.name, self.tower = spec["id"], spec["name"], spec["tower"]
+        self.id, self.tower = spec["id"], spec["tower"]
+        # The name Evan reads in the phone note and the logs: QQQ Low, QQQ Mod, QQQ High, SPY,
+        # as on the page and in Discord (Evan, 2 January 2027). The rule file's ids are unchanged.
+        self.name = LF.BOT_NAMES.get(spec["id"], spec["name"])
         self.risk, self.risk_pct, self.stop_atr = spec["risk"], spec["risk_pct"], spec["stop_atr"]
         self.profit_target = spec.get("profit_target")    # towers_v4: the gain at which the whole trade is sold
         self.start_book = float(spec["book"])
@@ -1062,7 +1066,35 @@ def cmd_session(api):
         raise SystemExit(1)
 
 
-def cmd_status(api):
+def fills_today(api, now=None) -> str:
+    """One line for the morning check: the tower orders Alpaca filled today, per bot.
+    Read-only: it lists orders and places none."""
+    now = now or datetime.now(ET)
+    today = now.strftime("%Y-%m-%d")
+    after = at(today, "00:00").astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    count: dict = {}
+    last = None
+    for o in api.orders(after):
+        tag = parse_tag(o.get("client_order_id"))
+        if not tag or tag["day"] != today or float(o.get("filled_qty") or 0) <= 0:
+            continue
+        c = count.setdefault(tag["bot"], {"buy": 0, "sell": 0})
+        c["buy" if o["side"] == "buy" else "sell"] += 1
+        when = parse_ts(o["filled_at"]) if o.get("filled_at") else None
+        if when and (last is None or when > last[0]):
+            last = (when, o["side"], o["symbol"])
+    if not count:
+        return f"Tower orders filled today ({today}): none."
+    names = {tag_key(i): n for i, n in LF.BOT_NAMES.items()}
+    per = ", ".join(f"{names.get(k, k)} {c['buy']} buys, {c['sell']} sells" for k, c in sorted(count.items()))
+    out = (f"Tower orders filled today ({today}): {sum(c['buy'] for c in count.values())} buys, "
+           f"{sum(c['sell'] for c in count.values())} sells. By bot: {per}.")
+    if last:
+        out += f" Last fill: {last[0].astimezone(ET).strftime('%H:%M:%S')} New York ({last[1]} {last[2]})."
+    return out
+
+
+def cmd_status(api, now=None):
     a = api.account()
     tg = json.loads(TOGGLES_FILE.read_text())
     summary(f"Paper account equity ${float(a['equity']):,.2f}, options level "
@@ -1070,6 +1102,8 @@ def cmd_status(api):
             f"${float(a.get('options_buying_power') or 0):,.2f}.")
     pos = api.positions()
     summary("Positions: " + (", ".join(f"{p['qty']} {p['symbol']}" for p in pos) or "none"))
+    summary(f"Rule file: {load_rule()['rule']}.")
+    summary(fills_today(api, now))
     summary(f"Watch only: {tg['master']['watch_only']}. All stop: {tg['master']['all_stop']}.")
     for s, t in tg["towers"].items():
         off = [k for k in R.TOGGLES if not t.get(k, True)]
