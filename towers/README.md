@@ -1,25 +1,25 @@
 # Scalp City towers
 
-Momentum trading of options on QQQ and SPY, on an Alpaca **paper** account, run from GitHub Actions. Approved by Evan on 12 December 2026. From 29 December 2026 (towers_v3) the contracts expire on the next trading day and are sold the same day; until then they expired the same day.
+Momentum trading of options on QQQ and SPY, on an Alpaca **paper** account, run from GitHub Actions. Approved by Evan on 12 December 2026. From 29 December 2026 (towers_v3) the contracts expire on the next trading day and are sold the same day; until then they expired the same day. From 4 January 2027 (towers_v4) each bot sells its whole trade at one profit target of its own.
 
-| Tower | Bot | Risk | Max loss per trade | Stop distance (x the average 1-minute range) | Book |
-|---|---|---|---|---|---|
-| QQQ | QQQ | Low | 1% | 1.0 | $10,000 |
-| QQQ | QQQ OG | Moderate | 2% | 1.5 | $10,000 |
-| QQQ | QQQ Trend | High | 5% | 2.5 | $10,000 |
-| SPY | SPY | Moderate | 2% | 1.5 | $10,000 |
+| Tower | Bot | Name on the page | Risk | Max loss per trade | Stop distance (x the average 1-minute range) | Profit target | Book |
+|---|---|---|---|---|---|---|---|
+| QQQ | QQQ | QQQ Low | Low | 1% | 1.0 | 3% | $10,000 |
+| QQQ | QQQ OG | QQQ Mod | Moderate | 2% | 1.5 | 3% | $10,000 |
+| QQQ | QQQ Trend | QQQ High | High | 5% | 2.5 | 5% | $10,000 |
+| SPY | SPY | SPY | Moderate | 2% | 1.5 | 3% | $10,000 |
 
 IWM had a bot until 28 December 2026 (removed by Evan in towers_v3). IWM's price is still read, only for the score's "other towers agree" points; no IWM order is placed.
 
-## The rule (towers_v3, from 29 December 2026)
+## The rule (towers_v4, from 4 January 2027)
 
-The full rule, its settings and its pass mark are in `towers/rules/towers_v3.json`, written before its first trade. It is towers_v2 with two changes decided by Evan on 28 December 2026 and nothing else: the contract expires on the next trading day instead of today, and there is no IWM bot. towers_v1 (15 to 18 December 2026, 195 paper trades) and towers_v2 (21 to 28 December 2026, 473 paper trades) are kept in `towers/rules/` for the record; their trades do not count towards this version's pass mark. An earlier file named towers_v3 (21 December 2026: a loss cap and a 90-second rule) was withdrawn before any trade and wiped on 28 December; nothing of it is in the code. In short:
+The full rule, its settings and its pass mark are in `towers/rules/towers_v4.json`, written on 2 January 2027, before its first trade. It is towers_v3 with one change decided by Evan on 29 December 2026 and nothing else: the small-profit lock is replaced by one profit target per bot (QQQ Low, QQQ Mod and SPY 3%, QQQ High 5%). The stop distances, loss budgets, entries, contract and times are towers_v3's. towers_v3 was towers_v2 with two changes decided by Evan on 28 December 2026: the contract expires on the next trading day instead of today, and there is no IWM bot. towers_v1 (15 to 18 December 2026, 195 paper trades), towers_v2 (21 to 28 December 2026, 473 paper trades) and towers_v3 (29 to 31 December 2026, 212 paper trades) are kept in `towers/rules/` for the record; their trades do not count towards this version's pass mark. An earlier file named towers_v3 (21 December 2026: a loss cap and a 90-second rule) was withdrawn before any trade and wiped on 28 December; nothing of it is in the code. In short:
 
 1. 9:30 to 9:45 New York time: the opening range and the day's level (the volume-weighted average price of those 15 minutes).
 2. Direction: above the level buys calls, below buys puts. It is re-read on every 5-minute close.
 3. Entry, 9:45 to 10:30: no pullback needed; a 1-minute close beyond the prior bar in the day's direction (logged as `momentum`). After 10:30: a pullback of at least two 1-minute bars, then a 1-minute close back beyond the prior bar; after a winning trade a bot may re-enter without a new pullback. (A wave gate for entries after 10:30 is written and tested but held back; it is not in this version.)
 4. A 0 to 100 score sets size and stop distance; below 45 is skipped.
-5. Exits: stop, trailing stop, a dollar loss budget for each trade, the small-profit lock (sell at +15%; once up 7% or more, sell 2 points below the best gain; once up 5% but never 7%, sell as soon as it drops below 5%), and never longer than 5 minutes. Each trade's note in the Vault holds its path on the bid against the price paid (best gain, worst dip, gain at 60 and 90 seconds).
+5. Exits: stop, trailing stop, a dollar loss budget for each trade, the bot's profit target (the whole trade is sold the first time the quoted bid is up 3% on the price paid; 5% for QQQ High; no trail and no second step), and never longer than 5 minutes. (Until 31 December 2026 the profit exit was the small-profit lock: sell at +15%; once up 7% or more, sell 2 points below the best gain; once up 5% but never 7%, sell as soon as it drops below 5%.) Each trade's note in the Vault holds its path on the bid against the price paid (best gain, worst dip, gain at 60 and 90 seconds).
 6. Each bot stops for the day at a 5% loss. No new entries after 3:10 PM; everything sold by 3:25 PM, so no contract is held overnight.
 7. Contract: the strike nearest the price, expiring on the next trading day (the first day after today on which the exchange lists that fund's options). If none is found the tower sits out; it never falls back to a same-day contract.
 
@@ -27,7 +27,7 @@ The full rule, its settings and its pass mark are in `towers/rules/towers_v3.jso
 
 | File | What it is |
 |---|---|
-| `towers/rules/towers_v3.json` | The rule the bot trades, with its settings and pass mark. Changing a setting means a new version file and a new trade count. `towers_v1.json` and `towers_v2.json` are the earlier versions, kept for the record. |
+| `towers/rules/towers_v4.json` | The rule the bot trades, with its settings and pass mark. Changing a setting means a new version file and a new trade count. `towers_v1.json`, `towers_v2.json` and `towers_v3.json` are the earlier versions, kept for the record. |
 | `towers/config/toggles.json` | The switches: seven per tower, plus `watch_only` and `all_stop`. |
 | `towers/tower_rules.py` | The rule as code (no broker needed). |
 | `towers/tower_bot.py` | The engine: Alpaca paper orders, the session loop, the Vault. |
